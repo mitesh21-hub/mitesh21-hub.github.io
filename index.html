@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mitesh Saresa Portfolio</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Public+Sans:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: a left-aligned page whose hero is a literal cross-section of the stack.
+   Each layer is a button; picking one dims projects that never touch it.
+   Every project carries the same five-cell stack strip so its reach reads at a glance. */
+:root {
+  --bg: #EDF0F4;
+  --surface: #F8FAFC;
+  --ink: #14202C;
+  --muted: #566372;
+  --line: #CCD4DE;
+  --accent: #2A47C6;
+  --l1: #C9D4FB;
+  --l2: #9DB0F6;
+  --l3: #6A85E8;
+  --l4: #3B59D1;
+  --l5: #1D2F86;
+  --l-ink-light: #14202C;
+  --l-ink-dark: #FFFFFF;
+  --font-display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Public Sans", "Helvetica Neue", Arial, sans-serif;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0E141C; --surface: #151D28; --ink: #E4E9F0; --muted: #94A1B2; --line: #283444;
+    --accent: #8EA2FF;
+    --l1: #2A3B7A; --l2: #3550B0; --l3: #4D6BD8; --l4: #7B93EE; --l5: #B7C5FA;
+    --l-ink-light: #FFFFFF; --l-ink-dark: #0E141C;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0E141C; --surface: #151D28; --ink: #E4E9F0; --muted: #94A1B2; --line: #283444;
+  --accent: #8EA2FF;
+  --l1: #2A3B7A; --l2: #3550B0; --l3: #4D6BD8; --l4: #7B93EE; --l5: #B7C5FA;
+  --l-ink-light: #FFFFFF; --l-ink-dark: #0E141C;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } * { transition: none !important; } }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 17px;
+  line-height: 1.6;
+}
+a { color: var(--accent); text-underline-offset: 3px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
+h1, h2, h3 { font-family: var(--font-display); text-wrap: balance; margin: 0; line-height: 1.1; }
+h2 { font-size: clamp(28px, 4vw, 40px); font-weight: 700; letter-spacing: -0.01em; }
+h3 { font-size: 22px; font-weight: 700; }
+p { margin: 0; }
+
+.wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+
+.sample-note {
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 14px;
+  padding: 8px 0;
+}
+
+header.site {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+  padding: 24px 0;
+}
+.logo { font-family: var(--font-display); font-weight: 700; font-size: 20px; color: var(--ink); text-decoration: none; }
+nav.site-nav { display: flex; gap: 24px; flex-wrap: wrap; }
+nav.site-nav a { color: var(--muted); text-decoration: none; font-weight: 600; font-size: 15px; }
+nav.site-nav a:hover { color: var(--ink); }
+
+/* Hero */
+.hero {
+  display: grid; grid-template-columns: 1.05fr 1fr; gap: 56px; align-items: center;
+  padding: 40px 0 72px;
+}
+.hero h1 { font-size: clamp(40px, 6vw, 68px); font-weight: 700; letter-spacing: -0.02em; }
+.hero .lede { margin-top: 20px; font-size: 19px; color: var(--muted); max-width: 34em; }
+.hero .status { margin-top: 24px; display: inline-flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 600; }
+.actions { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 32px; }
+.btn {
+  display: inline-block; padding: 12px 20px; border-radius: 8px; font-weight: 600; font-size: 16px;
+  text-decoration: none; border: 1.5px solid var(--ink); color: var(--ink); background: transparent; cursor: pointer; font-family: inherit;
+}
+.btn.primary { background: var(--ink); color: var(--bg); }
+.btn:hover { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+/* Stack cross-section */
+.stack-figure { margin: 0; }
+.stack { display: grid; gap: 6px; }
+.layer {
+  --i: 0;
+  display: grid; grid-template-columns: 112px 1fr; align-items: center; gap: 16px;
+  width: calc(100% - 64px); margin-left: calc(var(--i) * 16px);
+  padding: 16px 18px; border: 0; border-radius: 6px; text-align: left; cursor: pointer;
+  font-family: var(--font-body); font-size: 15px;
+  transition: transform .18s ease, opacity .18s ease, box-shadow .18s ease;
+}
+.layer .name { font-family: var(--font-display); font-weight: 700; font-size: 18px; }
+.layer .tech { opacity: .9; }
+.layer[data-layer="ui"] { --i: 0; background: var(--l1); color: var(--l-ink-light); }
+.layer[data-layer="api"] { --i: 1; background: var(--l2); color: var(--l-ink-light); }
+.layer[data-layer="svc"] { --i: 2; background: var(--l3); color: #fff; }
+.layer[data-layer="data"] { --i: 3; background: var(--l4); color: var(--l-ink-dark); }
+.layer[data-layer="infra"] { --i: 4; background: var(--l5); color: var(--l-ink-dark); }
+:root:not([data-theme="dark"]) .layer[data-layer="data"],
+:root:not([data-theme="dark"]) .layer[data-layer="infra"] { color: #fff; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .layer[data-layer="data"],
+  :root:not([data-theme="light"]) .layer[data-layer="infra"] { color: #0E141C; }
+}
+.layer:hover { transform: translateX(6px); }
+.stack.filtering .layer[aria-pressed="false"] { opacity: .38; }
+.layer[aria-pressed="true"] { box-shadow: 0 0 0 3px var(--bg), 0 0 0 5px var(--ink); }
+.stack-figure figcaption { margin-top: 16px; font-size: 14px; color: var(--muted); display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.linkish { background: none; border: 0; padding: 0; font: inherit; color: var(--accent); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.linkish[hidden] { display: none; }
+
+/* Sections */
+section.block { padding: 72px 0; border-top: 1px solid var(--line); }
+.block-head { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 36px; }
+.block-head p { color: var(--muted); max-width: 36em; }
+
+/* Projects */
+.projects { display: grid; gap: 0; }
+.project {
+  display: grid; grid-template-columns: 40px 1fr 220px; gap: 28px;
+  padding: 32px 0; border-bottom: 1px solid var(--line);
+  transition: opacity .18s ease;
+}
+.project:first-child { padding-top: 0; }
+.project.dim { opacity: .3; }
+.strip { display: grid; gap: 3px; align-content: start; padding-top: 4px; }
+.strip span { height: 12px; border-radius: 2px; background: var(--line); }
+.strip span.on[data-l="ui"] { background: var(--l1); }
+.strip span.on[data-l="api"] { background: var(--l2); }
+.strip span.on[data-l="svc"] { background: var(--l3); }
+.strip span.on[data-l="data"] { background: var(--l4); }
+.strip span.on[data-l="infra"] { background: var(--l5); }
+.strip span:not(.on) { background: transparent; border: 1px dashed var(--line); }
+.project-main h3 { display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; }
+.project-main h3 .year { white-space: nowrap; font-family: var(--font-body); font-weight: 400; font-size: 15px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.project-main .desc { margin-top: 10px; max-width: 38em; }
+.project-main .result { margin-top: 12px; color: var(--muted); font-size: 15px; max-width: 38em; }
+.project-main .result strong { color: var(--ink); }
+.project-side { display: grid; gap: 14px; align-content: start; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; padding: 0; margin: 0; }
+.chips li { font-size: 13px; padding: 3px 9px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); }
+.project-links { display: flex; gap: 16px; font-weight: 600; font-size: 15px; }
+
+/* About + experience */
+.about-grid { display: grid; grid-template-columns: 1fr 1.2fr; gap: 56px; }
+.about-copy { display: grid; gap: 16px; max-width: 34em; }
+.timeline { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; }
+.timeline li { display: grid; grid-template-columns: 120px 1fr; gap: 20px; padding: 18px 0; border-top: 1px solid var(--line); }
+.timeline li:last-child { border-bottom: 1px solid var(--line); }
+.timeline .when { color: var(--muted); font-size: 15px; font-variant-numeric: tabular-nums; }
+.timeline .role { font-weight: 600; }
+.timeline .org { color: var(--muted); }
+.timeline .what { margin-top: 6px; font-size: 15px; }
+
+/* Contact */
+.contact { padding: 88px 0 96px; border-top: 1px solid var(--line); }
+.contact h2 { font-size: clamp(32px, 5vw, 56px); max-width: 16em; }
+.contact p { margin-top: 16px; color: var(--muted); max-width: 34em; }
+.email-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 28px; }
+.email { font-family: var(--font-display); font-size: clamp(22px, 3vw, 30px); font-weight: 500; color: var(--ink); }
+.copied { font-size: 14px; color: var(--muted); min-width: 6em; }
+.socials { display: flex; gap: 24px; flex-wrap: wrap; margin-top: 28px; font-weight: 600; }
+footer { padding: 24px 0 40px; color: var(--muted); font-size: 14px; }
+
+@media (max-width: 860px) {
+  .hero, .about-grid { grid-template-columns: 1fr; gap: 40px; }
+  .project { grid-template-columns: 28px 1fr; }
+  .project-side { grid-column: 2; }
+}
+@media (max-width: 480px) {
+  .wrap { padding: 0 16px; }
+  .layer { grid-template-columns: 1fr; gap: 2px; width: calc(100% - 32px); margin-left: calc(var(--i) * 8px); }
+  .timeline li { grid-template-columns: 1fr; gap: 4px; }
+  nav.site-nav { gap: 16px; }
+}
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <header class="site">
+    <a class="logo" href="#top" id="top">Mitesh Saresa</a>
+    <nav class="site-nav" aria-label="Sections">
+      <a href="#work">Projects</a>
+      <a href="#about">About</a>
+      <a href="#contact">Contact</a>
+    </nav>
+  </header>
+
+  <section class="hero">
+    <div>
+      <h1>I build web apps from the database up to the button.</h1>
+      <p class="lede">I'm Mitesh, a full stack developer. I work across Vue and Angular frontends, Node.js and Django backends, SQL and MongoDB databases, and serverless services on AWS.</p>
+      <p class="status">Software Engineer at Trivedi Advance Technologies, Ahmedabad</p>
+      <div class="actions">
+        <a class="btn primary" href="#work">See my projects</a>
+        <a class="btn" href="#contact">Get in touch</a>
+      </div>
+    </div>
+
+    <figure class="stack-figure">
+      <div class="stack" id="stack" role="group" aria-label="My stack, by layer">
+        <button class="layer" data-layer="ui" aria-pressed="false" id="layer-ui"><span class="name">Interface</span><span class="tech">Angular, Vue.js, HTML, CSS, Bootstrap</span></button>
+        <button class="layer" data-layer="api" aria-pressed="false" id="layer-api"><span class="name">API</span><span class="tech">Express, Django, REST</span></button>
+        <button class="layer" data-layer="svc" aria-pressed="false" id="layer-svc"><span class="name">Server</span><span class="tech">Node.js, Python, JavaScript, TypeScript</span></button>
+        <button class="layer" data-layer="data" aria-pressed="false" id="layer-data"><span class="name">Data</span><span class="tech">MongoDB, MSSQL, MySQL, Sequelize, TypeORM</span></button>
+        <button class="layer" data-layer="infra" aria-pressed="false" id="layer-infra"><span class="name">Cloud</span><span class="tech">AWS Lambda, API Gateway, Cognito, S3</span></button>
+      </div>
+      <figcaption>
+        <span id="stack-hint">Pick a layer to see where I've used it.</span>
+        <button class="linkish" id="clear-layer" hidden>Show everything</button>
+      </figcaption>
+    </figure>
+  </section>
+</div>
+
+<section class="block" id="work">
+  <div class="wrap">
+    <div class="block-head">
+      <h2>Work and projects</h2>
+      <p>The bar beside each item shows which layers of the stack I built, top to bottom.</p>
+    </div>
+
+    <div class="projects" id="projects">
+      <article class="project" data-layers="ui api svc data infra">
+        <div class="strip" aria-hidden="true"></div>
+        <div class="project-main">
+          <h3>Plumsense <span class="year">2022–now</span></h3>
+          <p class="desc">Plumsense is Trivedi's web and mobile app that helps healthcare and food service businesses run their HACCP safety programs and stay compliant. I built three of its modules: HACCP, where teams complete safety checklists for each critical control point; sensors, which collects readings such as temperature and humidity from connected devices; and reports, which turns that data into records teams and inspectors can review.</p>
+          <p class="result">Built on the MEAN stack (MongoDB, Express, Angular and Node.js) and run on AWS, with Lambda functions behind API Gateway, sign-in through Cognito and files in S3.</p>
+        </div>
+        <div class="project-side">
+          <ul class="chips"><li>Angular</li><li>Node.js</li><li>Express</li><li>MongoDB</li><li>AWS Lambda</li><li>API Gateway</li><li>Cognito</li><li>S3</li></ul>
+          <div class="project-links"><a href="https://apps.apple.com/us/app/plumsense/id6468564818">Plumsense on the App Store</a></div>
+        </div>
+      </article>
+
+      <article class="project" data-layers="ui api svc data">
+        <div class="strip" aria-hidden="true"></div>
+        <div class="project-main">
+          <h3>Business applications at Aliter <span class="year">2021–2022</span></h3>
+          <p class="desc">As a full stack developer at Aliter Business Solutions, I designed and built both the frontend and backend of client applications: Vue.js interfaces on top of Node.js services, with data in MSSQL and MongoDB.</p>
+        </div>
+        <div class="project-side">
+          <ul class="chips"><li>Vue.js</li><li>Node.js</li><li>MSSQL</li><li>MongoDB</li></ul>
+        </div>
+      </article>
+
+      <article class="project" data-layers="api svc data">
+        <div class="strip" aria-hidden="true"></div>
+        <div class="project-main">
+          <h3>Hotel management and booking</h3>
+          <p class="desc">A hotel management and room booking application on Node.js and Express. I wrote it in JavaScript and then again in TypeScript to compare the two on the same codebase.</p>
+        </div>
+        <div class="project-side">
+          <ul class="chips"><li>Node.js</li><li>Express</li><li>JavaScript</li><li>TypeScript</li></ul>
+        </div>
+      </article>
+
+      <article class="project" data-layers="ui api svc data">
+        <div class="strip" aria-hidden="true"></div>
+        <div class="project-main">
+          <h3>Shop Here</h3>
+          <p class="desc">An e-commerce website built with Django: product listings, a shopping cart and the server-rendered pages that tie them together.</p>
+        </div>
+        <div class="project-side">
+          <ul class="chips"><li>Python</li><li>Django</li><li>HTML</li><li>CSS</li></ul>
+        </div>
+      </article>
+
+      <article class="project" data-layers="ui api svc data">
+        <div class="strip" aria-hidden="true"></div>
+        <div class="project-main">
+          <h3>Blog app</h3>
+          <p class="desc">A blogging application in Django where authors write and publish posts and readers browse them.</p>
+        </div>
+        <div class="project-side">
+          <ul class="chips"><li>Python</li><li>Django</li><li>Bootstrap</li></ul>
+        </div>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="block" id="about">
+  <div class="wrap about-grid">
+    <div>
+      <h2>About me</h2>
+      <div class="about-copy" style="margin-top:24px">
+        <p>I trained as a mechanical engineer and spent my first years on factory floors in Ahmedabad, inspecting raw materials and finished parts and signing off what was ready to ship.</p>
+        <p>I moved into software through a Python and Django course at Tops Technology, then joined Aliter Business Solutions as a full stack developer. Today I'm a software engineer at Trivedi Advance Technologies.</p>
+        <p>Quality control taught me to check work before it leaves the building. I bring the same habit to code: test the edge cases, read the data closely, and ship things that hold up. It came full circle at Trivedi, where I build Plumsense, software that helps healthcare and food service businesses run their own safety checks.</p>
+        <p>Away from the keyboard I play cricket, volleyball and football, and enjoy photography and reading.</p>
+      </div>
+    </div>
+    <div>
+      <h2>Experience</h2>
+      <ol class="timeline" style="margin-top:24px">
+        <li>
+          <span class="when">2022 – now</span>
+          <div><div class="role">Software Engineer</div><div class="org">Trivedi Advance Technologies, Ahmedabad</div><p class="what">Built the HACCP, sensors and reports modules of Plumsense on the MEAN stack, deployed on AWS Lambda, API Gateway, Cognito and S3.</p></div>
+        </li>
+        <li>
+          <span class="when">2021 – 2022</span>
+          <div><div class="role">Full Stack Developer</div><div class="org">Aliter Business Solutions, Ahmedabad</div><p class="what">Built frontend and backend features with Vue.js, Node.js, MSSQL and MongoDB.</p></div>
+        </li>
+        <li>
+          <span class="when">2020 – 2021</span>
+          <div><div class="role">Process Associate</div><div class="org">Ascendum KPS, Ahmedabad</div><p class="what">Extracted data from title insurance documents and entered it into client software.</p></div>
+        </li>
+        <li>
+          <span class="when">2018 – 2019</span>
+          <div><div class="role">QC Engineer</div><div class="org">Royal Engitech, Ahmedabad</div><p class="what">Ran raw material, inline and final inspections, wrote daily rejection reports, managed dispatch and led the shop-floor team.</p></div>
+        </li>
+        <li>
+          <span class="when">2017 – 2018</span>
+          <div><div class="role">Graduate Engineer Trainee</div><div class="org">Jay Engineering Works, Ahmedabad</div></div>
+        </li>
+        <li>
+          <span class="when">2016</span>
+          <div><div class="role">BE, Mechanical Engineering</div><div class="org">Gujarat Technological University</div><p class="what">Final-year project: designed and fabricated a 90-degree steering mechanism for four-wheel-drive vehicles to make parking easier.</p></div>
+        </li>
+      </ol>
+    </div>
+  </div>
+</section>
+
+<section class="contact" id="contact">
+  <div class="wrap">
+    <h2>Hiring for a full stack role, or have a project in mind?</h2>
+    <p>Email me with a little about the role or the project and I'll get back to you.</p>
+    <div class="email-row">
+      <a class="email" href="mailto:miteshsaresa21@gmail.com" id="email">miteshsaresa21@gmail.com</a>
+      <button class="btn" id="copy-email" type="button">Copy email</button>
+      <span class="copied" id="copied" aria-live="polite"></span>
+    </div>
+    <div class="socials">
+      <a href="https://www.linkedin.com/in/mitesh-saresa-6aa62990/">LinkedIn</a>
+    </div>
+  </div>
+</section>
+
+<footer><div class="wrap">© 2026 Mitesh Saresa</div></footer>
+
+<script>
+(function () {
+  var order = ["ui", "api", "svc", "data", "infra"];
+  var projects = Array.prototype.slice.call(document.querySelectorAll(".project"));
+
+  projects.forEach(function (p) {
+    var layers = p.getAttribute("data-layers").split(" ");
+    var strip = p.querySelector(".strip");
+    order.forEach(function (l) {
+      var s = document.createElement("span");
+      s.setAttribute("data-l", l);
+      if (layers.indexOf(l) !== -1) s.className = "on";
+      strip.appendChild(s);
+    });
+  });
+
+  var stack = document.getElementById("stack");
+  var buttons = Array.prototype.slice.call(stack.querySelectorAll(".layer"));
+  var clear = document.getElementById("clear-layer");
+  var hint = document.getElementById("stack-hint");
+  var defaultHint = hint.textContent;
+
+  function select(layer) {
+    var count = 0;
+    buttons.forEach(function (b) {
+      b.setAttribute("aria-pressed", String(b.getAttribute("data-layer") === layer));
+    });
+    stack.classList.toggle("filtering", !!layer);
+    projects.forEach(function (p) {
+      var has = !layer || p.getAttribute("data-layers").split(" ").indexOf(layer) !== -1;
+      p.classList.toggle("dim", !has);
+      if (has) count++;
+    });
+    clear.hidden = !layer;
+    if (layer) {
+      var name = stack.querySelector('[data-layer="' + layer + '"] .name').textContent;
+      hint.textContent = count
+        ? count + " of " + projects.length + " items use the " + name + " layer."
+        : "None of the items listed here use the " + name + " layer yet.";
+    } else {
+      hint.textContent = defaultHint;
+    }
+  }
+
+  buttons.forEach(function (b) {
+    b.addEventListener("click", function () {
+      var l = b.getAttribute("data-layer");
+      select(b.getAttribute("aria-pressed") === "true" ? null : l);
+    });
+  });
+  clear.addEventListener("click", function () { select(null); });
+
+  document.getElementById("copy-email").addEventListener("click", function () {
+    var out = document.getElementById("copied");
+    var text = document.getElementById("email").textContent;
+    try {
+      navigator.clipboard.writeText(text).then(function () { out.textContent = "Copied"; },
+        function () { out.textContent = "Select the address to copy it"; });
+    } catch (e) { out.textContent = "Select the address to copy it"; }
+  });
+})();
+</script>
+</body>
+</html>
