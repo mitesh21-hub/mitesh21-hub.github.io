@@ -89,6 +89,8 @@ details.how ul{padding-left:18px;margin:6px 0}
 .banner{margin-top:8px;text-align:center;font-size:30px;text-shadow:0 2px 0 var(--paper),0 0 12px var(--paper);color:var(--c,var(--ink));transition:opacity .25s}
 .hint{position:absolute;left:50%;bottom:calc(18px + env(safe-area-inset-bottom));transform:translateX(-50%);max-width:92vw;text-align:center;padding:10px 16px;border-radius:22px;background:color-mix(in srgb,var(--paper) 92%,transparent);box-shadow:0 2px 10px rgb(0 0 0/.18);font-weight:700;font-size:15px}
 .hint:empty{display:none}
+.arwarn{position:absolute;left:50%;top:40%;transform:translateX(-50%);max-width:86vw;text-align:center;padding:12px 18px;border-radius:16px;background:#1d2433;color:#fff;font-weight:800;font-size:16px;box-shadow:0 4px 16px rgb(0 0 0/.3)}
+.arwarn:empty{display:none}
 .arbar{position:absolute;right:10px;bottom:calc(74px + env(safe-area-inset-bottom));display:none;flex-direction:column;gap:8px}
 #hud.isar .arbar{display:flex}
 @media (max-height:520px){.topwrap{padding-top:6px}.chip{padding:3px 8px 3px 5px;font-size:12px}.hbtn{min-height:40px}.banner{font-size:22px;margin-top:2px}.hint{font-size:13px;padding:6px 14px;bottom:calc(8px + env(safe-area-inset-bottom))}.arbar{bottom:calc(50px + env(safe-area-inset-bottom))}.dlg .paper{padding-top:14px;padding-bottom:14px}.dlg h2{font-size:28px}}
@@ -103,12 +105,13 @@ details.how ul{padding-left:18px;margin:6px 0}
  <div class="banner hand" id="banner"></div></div>
  <div class="arbar"><button class="hbtn" id="bMove">Move desk</button><button class="hbtn" id="bSize">Size 100%</button></div>
  <div class="hint" id="hint"></div>
+ <div class="arwarn" id="arwarn"></div>
 </section>
 <section class="dlg" id="dlg"><div class="paper"><h2 id="dTitle"></h2><p id="dText"></p><div class="go" id="dBtns"></div></div></section>
 </div>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script>
+<script type="module">
+import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js";
 {
 const $=s=>document.querySelector(s);
 const PLAYERS=[{c:'Blue',hex:'#2457d6'},{c:'Red',hex:'#d8342c'},{c:'Green',hex:'#1f9a55'},{c:'Black',hex:'#34373f'}];
@@ -209,7 +212,7 @@ function makeCands(P,me,n){
 const stage=$('#stage');
 const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});
 renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(innerWidth,innerHeight);
-renderer.outputEncoding=THREE.sRGBEncoding;renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
 renderer.xr.enabled=true;renderer.setClearColor(0,0);
 stage.appendChild(renderer.domElement);
 const scene=new THREE.Scene();
@@ -220,9 +223,9 @@ let VW=innerWidth,VH=innerHeight;
 function fit2d(){const a=VW/VH,e=34;let hw,hh,sh;if(a<1){hw=e;hh=e/a;sh=4}else{hh=e*1.02;hw=hh*a;sh=3}cam2.left=-hw;cam2.right=hw;cam2.top=hh+sh;cam2.bottom=-hh+sh;cam2.updateProjectionMatrix()}
 function checkSize(force){const w=stage.clientWidth||innerWidth,h=stage.clientHeight||innerHeight;if(!force&&w===VW&&h===VH)return;VW=w;VH=h;camera.aspect=w/h;camera.updateProjectionMatrix();fit2d();renderer.setSize(w,h)}
 fit2d();
-scene.add(new THREE.HemisphereLight(0xfff6e6,0x6b5643,.75));
+scene.add(new THREE.HemisphereLight(0xfff6e6,0x6b5643,2.4));
 const board=new THREE.Group();scene.add(board);
-const sun=new THREE.DirectionalLight(0xffffff,.85);sun.position.set(25,90,45);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);
+const sun=new THREE.DirectionalLight(0xffffff,2.7);sun.position.set(25,90,45);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);
 board.add(sun);board.add(sun.target);
 function shadowScale(s){const c=sun.shadow.camera;c.left=-48*s;c.right=48*s;c.top=48*s;c.bottom=-48*s;c.near=10*s;c.far=260*s;c.updateProjectionMatrix();sun.shadow.bias=-.0008}
 shadowScale(1);
@@ -234,7 +237,7 @@ function woodTex(){
  g.strokeStyle='rgba(60,30,10,.18)';g.lineWidth=1.5;for(let i=0;i<14;i++){g.beginPath();const x=Math.random()*1024,y=Math.random()*768;g.moveTo(x,y);g.lineTo(x+40+Math.random()*90,y+(Math.random()-.5)*20);g.stroke()}
  g.font='bold 54px Kalam, cursive';g.fillStyle='rgba(50,25,8,.16)';g.save();g.translate(780,690);g.rotate(-.06);g.fillText('PEN FIGHT',0,0);g.restore();
  const ed=g.createLinearGradient(0,0,0,768);ed.addColorStop(0,'rgba(60,30,8,.35)');ed.addColorStop(.04,'rgba(0,0,0,0)');ed.addColorStop(.96,'rgba(0,0,0,0)');ed.addColorStop(1,'rgba(60,30,8,.35)');g.fillStyle=ed;g.fillRect(0,0,1024,768);
- const t=new THREE.CanvasTexture(cv);t.encoding=THREE.sRGBEncoding;t.anisotropy=4;return t;
+ const t=new THREE.CanvasTexture(cv);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;return t;
 }
 const wood=new THREE.MeshStandardMaterial({map:woodTex(),roughness:.62});
 const woodSide=new THREE.MeshStandardMaterial({color:0x7d4a22,roughness:.7});
@@ -344,7 +347,7 @@ function hud(){
  $('#chips').innerHTML=PLAYERS.slice(0,cfg.count).map((p,i)=>`<div class="chip ${i===cur&&phase!=='over'&&phase!=='dialog'?'cur':''} ${pens[i]&&pens[i].st!=='on'?'out':''}" style="--c:${p.hex}">${penSvg(p.hex)}<span></span><span class="dots">${Array.from({length:cfg.rounds},(_,k)=>`<i class="${k<(wins[i]||0)?'f':''}"></i>`).join('')}</span></div>`).join('');
  document.querySelectorAll('.chip>span:nth-of-type(1)').forEach((s,i)=>s.textContent=nameOf(i));
  const b=$('#banner'),h=$('#hint');b.style.setProperty('--c',PLAYERS[cur]?PLAYERS[cur].hex:'');
- if(phase==='place'){b.textContent='';h.textContent='Point your phone at a table and move it slowly. Tap when the ring appears to place the desk.'}
+ if(phase==='place'){b.textContent='';h.textContent='Point your phone at a table and move it slowly. When the desk appears, tap to put it down.'}
  else if(phase==='aim'||phase==='drag'){b.textContent=`${nameOf(cur)}'s turn`;h.textContent=phase==='drag'?h.textContent:'Put your finger on your pen, drag back and let go'}
  else if(phase==='cpu'){b.textContent=`${nameOf(cur)} is aiming…`;h.textContent=''}
  else if(phase==='moving'){h.textContent=''}
@@ -419,21 +422,37 @@ $('#bAR').onclick=async()=>{
  session.addEventListener('select',e=>{if(phase==='place')placeBoard()});
  session.addEventListener('selectstart',e=>{audio();if(phase!=='aim')return;arSrc=e.inputSource;const r=xrRay(e.frame,arSrc);if(!grabAt(r&&boardPoint(r)))arSrc=null});
  session.addEventListener('selectend',e=>{if(arSrc&&e.inputSource===arSrc){arSrc=null;release()}});
- session.addEventListener('end',()=>{session=null;hitSrc=null;mode='3d';camera.near=1;camera.far=3000;camera.updateProjectionMatrix();$('#ui').classList.remove('ar');document.body.style.background='';furniture.visible=true;checkSize(true);board.visible=true;board.position.set(0,0,0);board.rotation.set(0,0,0);board.scale.setScalar(1);shadowScale(1);reticle.visible=false;aiTok++;phase='setup';hud()});
+ session.addEventListener('end',()=>{session=null;hitSrc=null;mode='3d';camera.near=1;camera.far=3000;camera.updateProjectionMatrix();$('#ui').classList.remove('ar');document.body.style.background='';furniture.visible=true;checkSize(true);board.visible=true;board.position.set(0,0,0);board.rotation.set(0,0,0);board.scale.setScalar(1);shadowScale(1);reticle.visible=false;warnEl.textContent='';aiTok++;phase='setup';hud()});
  newMatch();prevPhase=phase;phase='place';hud();
 };
 document.querySelectorAll('#hud,#dlg').forEach(el=>el.addEventListener('beforexrselect',e=>{if(e.target.closest('button,.paper'))e.preventDefault()}));
 function setARScale(s){arScale=s;board.scale.setScalar(.01*s);shadowScale(.01*s);hud()}
 $('#bSize').onclick=()=>setARScale(arScale===1?.6:arScale===.6?.35:1);
-$('#bMove').onclick=()=>{if(phase==='place')return;prevPhase=phase;phase='place';drag=null;arrow.visible=pull.visible=false;hud()};
+$('#bMove').onclick=()=>{if(phase==='place')return;warnEl.textContent='';prevPhase=phase;phase='place';drag=null;arrow.visible=pull.visible=false;hud()};
 const tmpM=new THREE.Matrix4(),tmpP=new THREE.Vector3(),tmpQ=new THREE.Quaternion(),tmpS=new THREE.Vector3();
+function camPos(){return new THREE.Vector3().setFromMatrixPosition(renderer.xr.getCamera().matrixWorld)}
+function previewBoard(){reticle.matrix.decompose(tmpP,tmpQ,tmpS);const cp=camPos();board.position.copy(tmpP);board.rotation.set(0,Math.atan2(cp.x-tmpP.x,cp.z-tmpP.z),0);board.visible=true}
+let placedMsg=0;
 function placeBoard(){
- if(!reticle.visible)return;reticle.matrix.decompose(tmpP,tmpQ,tmpS);
- const cam=renderer.xr.getCamera(camera);const cp=new THREE.Vector3().setFromMatrixPosition(cam.matrixWorld);
- board.position.copy(tmpP);board.rotation.set(0,Math.atan2(cp.x-tmpP.x,cp.z-tmpP.z),0);board.visible=true;reticle.visible=false;
+ if(!reticle.visible)return;previewBoard();reticle.visible=false;placedMsg=performance.now();
  phase=prevPhase==='place'||!prevPhase?'aim':prevPhase;
  if(phase==='aim'&&cfg.types[cur]==='cpu')phase='cpu';
  hud();
+}
+const warnEl=$('#arwarn');let lastWarn=0;
+function arCheck(t){
+ if(t-lastWarn<250)return;lastWarn=t;
+ if(phase==='place'||!board.visible||phase==='setup'||phase==='dialog'){warnEl.textContent='';return}
+ const cam=renderer.xr.getCamera();cam.updateMatrixWorld();
+ const loc=board.position.clone().applyMatrix4(new THREE.Matrix4().copy(cam.matrixWorld).invert());
+ const ndc=board.position.clone().project(cam.cameras&&cam.cameras[0]?cam.cameras[0]:cam);
+ const dist=Math.round(loc.length()*100);
+ if(performance.now()-placedMsg<3500&&placedMsg){$('#hint').textContent=`Desk placed ${dist} cm away`}
+ else if(placedMsg){placedMsg=0;hud()}
+ const off=loc.z>0||Math.abs(ndc.x)>1.15||Math.abs(ndc.y)>1.15;
+ if(!off){warnEl.textContent='';return}
+ const dir=loc.z>0?'it is behind you':Math.abs(loc.x)>Math.abs(loc.y)?(loc.x<0?'turn left':'turn right'):(loc.y<0?'tilt the phone down':'tilt the phone up');
+ warnEl.textContent=`The desk is off screen (${dist} cm away): ${dir}, or tap Move desk`;
 }
 function xrRay(frame,src){const ref=renderer.xr.getReferenceSpace();const pose=frame&&frame.getPose(src.targetRaySpace,ref);if(!pose)return null;
  const t=pose.transform,o=new THREE.Vector3(t.position.x,t.position.y,t.position.z),q=new THREE.Quaternion(t.orientation.x,t.orientation.y,t.orientation.z,t.orientation.w);
@@ -445,7 +464,8 @@ renderer.setAnimationLoop((t,frame)=>{
  const dt=Math.min(.05,(t-last)/1000||0);last=t;
  if(mode!=='ar')checkSize();
  if(mode==='ar'&&frame){
-  if(phase==='place'&&hitSrc){const res=frame.getHitTestResults(hitSrc);if(res.length){const pose=res[0].getPose(renderer.xr.getReferenceSpace());reticle.visible=true;reticle.matrix.fromArray(pose.transform.matrix)}else reticle.visible=false}
+  if(phase==='place'&&hitSrc){const res=frame.getHitTestResults(hitSrc);if(res.length){const pose=res[0].getPose(renderer.xr.getReferenceSpace());reticle.visible=true;reticle.matrix.fromArray(pose.transform.matrix);previewBoard()}else{reticle.visible=false;board.visible=false}}
+  arCheck(t);
   if(arSrc&&drag)dragTo(boardPoint(xrRay(frame,arSrc)));
  }else if(mode!=='ar')place3dCam(dt);
  if(phase==='cpu'&&aiPlan){aiAnim+=dt;const p=pens[cur],pw=aiPlan.pow*Math.min(1,aiAnim/.75),ax=p.x+Math.cos(p.a)*aiPlan.s,az=p.z+Math.sin(p.a)*aiPlan.s;
