@@ -2,6 +2,25 @@
 <html lang="en" class="dark">
 <head>
   <meta charset="UTF-8" />
+  <script>
+    (function () {
+      function show(msg) {
+        var m = document.getElementById('dwBootMsg');
+        var h = document.getElementById('dwBootHelp');
+        if (m) { m.textContent = msg; m.style.color = '#fda4af'; }
+        if (h) h.style.display = 'block';
+      }
+      window.addEventListener('error', function (e) {
+        if (!e || !e.message || e.message === 'Script error.') return; // ignore third-party script noise
+        if (document.getElementById('dwBootNotice')) show('Could not start: ' + e.message + (e.lineno ? ' (line ' + e.lineno + ')' : ''));
+      });
+      setTimeout(function () {
+        if (document.getElementById('dwBootNotice')) {
+          var h = document.getElementById('dwBootHelp'); if (h) h.style.display = 'block';
+        }
+      }, 6000);
+    })();
+  </script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#0b0c12" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -158,6 +177,12 @@
   </style>
 </head>
 <body class="bg-obsidian text-slate-100 min-h-screen flex flex-col select-none">
+  <div id="dwBootNotice" style="position:fixed;inset:0;z-index:9999;background:#0b0c12;color:#e2e8f0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;font-family:-apple-system,BlinkMacSystemFont,system-ui,sans-serif">
+    <div style="font-size:24px;font-weight:800;color:#1db954">Dhunwave</div>
+    <div id="dwBootMsg" style="margin-top:10px;font-size:14px;opacity:.85">Loading…</div>
+    <div id="dwBootHelp" style="display:none;margin-top:16px;font-size:13px;line-height:1.5;opacity:.75;max-width:340px">Taking too long? Open Dhunwave from its <b>https://</b> link in Safari. The iPhone file preview (Files, WhatsApp, Mail) can't run web apps. Also check that Safari &gt; Settings &gt; "Block All Cookies" is off.</div>
+    <noscript><div style="margin-top:16px;font-size:13px;line-height:1.5;max-width:340px">This preview can't run apps. Open Dhunwave from its https:// link in Safari.</div></noscript>
+  </div>
 
   <!-- Audio Element 1: CORS-enabled for Web Audio 5-Band EQ & Live Visualizer (Local + Direct 320kbps) -->
   <audio id="eqAudio" crossorigin="anonymous" preload="auto"></audio>
@@ -248,8 +273,7 @@
         <!-- Always-Accessible Universal Search Bar -->
         <div class="flex-1 max-w-2xl relative">
           <svg class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-          <input id="headerSearchInput" type="text" placeholder="Search any English, Hindi, Gujarati song or paste YouTube URL..." class="w-full bg-panel border border-white/10 focus:border-emeraldJoy/70 rounded-full pl-10 pr-20 py-2 text-sm text-white placeholder-slate-400 outline-none transition" />
-          <button id="headerSearchBtn" class="absolute right-1.5 top-1/2 -translate-y-1/2 px-3.5 py-1 rounded-full bg-emeraldJoy hover:bg-emerald-400 text-slate-950 text-xs font-bold transition">Search</button>
+          <input id="headerSearchInput" type="text" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Search songs, artists or paste a YouTube link" class="w-full bg-panel border border-white/10 focus:border-emeraldJoy/70 rounded-full pl-10 pr-4 py-2 text-sm text-white placeholder-slate-400 outline-none transition" />
         </div>
 
         <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
@@ -289,7 +313,7 @@
             <p id="miniArtist" class="text-xs text-slate-400 truncate">All YouTube + 320kbps Ad-Free</p>
           </div>
         </div>
-        <button id="miniLikeBtn" title="Like Song" class="hidden sm:flex p-2 rounded-full text-slate-400 hover:text-rose-400 transition shrink-0">
+        <button id="miniLikeBtn" title="Like Song" class="flex p-2 rounded-full text-slate-400 transition shrink-0">
           <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
         </button>
       </div>
@@ -425,7 +449,7 @@
             <h2 id="npTitle" class="text-2xl sm:text-3xl font-bold text-white truncate">No Track Playing</h2>
             <p id="npArtist" class="text-base text-slate-400 truncate mt-1">Select a song to start</p>
           </div>
-          <button id="npLikeBtn" class="p-3 rounded-full bg-white/5 hover:bg-white/10 text-slate-300 hover:text-rose-400 transition shrink-0">
+          <button id="npLikeBtn" class="p-3 rounded-full bg-white/5 hover:bg-white/10 text-slate-400 transition shrink-0">
             <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
           </button>
         </div>
@@ -574,8 +598,7 @@
   <!-- Toast Notifications -->
   <div id="toastContainer" class="fixed top-5 right-5 z-[60] flex flex-col gap-2 pointer-events-none"></div>
 
-  <!-- Load YouTube IFrame Player API -->
-  <script src="https://www.youtube.com/iframe_api"></script>
+  <!-- YouTube IFrame Player API is loaded asynchronously at startup -->
 
   <script>
     /**
@@ -585,6 +608,34 @@
      */
 
     const DW_PH = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="24" height="24" fill="#141622"/><path fill="#1db954" transform="translate(6 6) scale(.5)" d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/></svg>');
+    const safeLS = (function () {
+      const mem = {};
+      let ok = false;
+      try { window.localStorage.setItem('__dw', '1'); window.localStorage.removeItem('__dw'); ok = true; } catch (e) {}
+      return {
+        getItem(k) {
+          if (ok) { try { return window.localStorage.getItem(k); } catch (e) {} }
+          return Object.prototype.hasOwnProperty.call(mem, k) ? mem[k] : null;
+        },
+        setItem(k, v) {
+          mem[k] = String(v);
+          if (ok) { try { window.localStorage.setItem(k, String(v)); } catch (e) {} }
+        }
+      };
+    })();
+    // iOS 13 and older lack Promise.any (used to race YouTube servers)
+    if (!Promise.any) {
+      Promise.any = function (items) {
+        return new Promise(function (resolve, reject) {
+          const arr = Array.from(items);
+          let left = arr.length;
+          if (!left) { reject(new Error('All promises were rejected')); return; }
+          arr.forEach(function (p) {
+            Promise.resolve(p).then(resolve, function () { if (--left === 0) reject(new Error('All promises were rejected')); });
+          });
+        });
+      };
+    }
     const IS_IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
     const SILENT_WAV = 'data:audio/wav;base64,UklGRrQBAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YZABAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICA';
     const SAAVN_API = 'https://saavn.sumit.co';
@@ -677,10 +728,10 @@
       livePiped: [...SEED_PIPED],
       liveInvidious: [...SEED_INVIDIOUS],
       discoveredCount: SEED_PIPED.length + SEED_INVIDIOUS.length,
-      customInstance: localStorage.getItem(LS_KEYS.customInst) || '',
-      ytApiKey: localStorage.getItem(LS_KEYS.ytKey) || '',
-      audioQuality: localStorage.getItem(LS_KEYS.quality) || '320kbps',
-      autoRadio: localStorage.getItem(LS_KEYS.autoRadio) !== 'false',
+      customInstance: safeLS.getItem(LS_KEYS.customInst) || '',
+      ytApiKey: safeLS.getItem(LS_KEYS.ytKey) || '',
+      audioQuality: safeLS.getItem(LS_KEYS.quality) || '320kbps',
+      autoRadio: safeLS.getItem(LS_KEYS.autoRadio) !== 'false',
 
       likedTracks: loadJSON(LS_KEYS.liked, []),
       playlists: loadJSON(LS_KEYS.playlists, []),
@@ -742,12 +793,12 @@
     // =========================================================================
     function loadJSON(key, fallback) {
       try {
-        const raw = localStorage.getItem(key);
+        const raw = safeLS.getItem(key);
         return raw ? JSON.parse(raw) : fallback;
       } catch { return fallback; }
     }
     function saveJSON(key, val) {
-      try { localStorage.setItem(key, JSON.stringify(val)); } catch {}
+      try { safeLS.setItem(key, JSON.stringify(val)); } catch {}
     }
     function escHTML(str = '') {
       return String(str).replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
@@ -1895,7 +1946,7 @@
       }
       saveJSON(LS_KEYS.liked, state.likedTracks);
       updatePlayerUI();
-      if (state.nav === 'library') renderView();
+      if (['home', 'search', 'library'].includes(state.nav)) renderView();
     }
 
     function addToRecent(track) {
@@ -1904,7 +1955,7 @@
       saveJSON(LS_KEYS.recent, state.recentTracks);
     }
 
-    function renderTrackCard(track, index, listRefName) {
+    function renderTrackCard(track, index, listRefName, opts = {}) {
       const active = state.currentTrack?.id === track.id;
       const badge = track.source === 'youtube'
         ? `<span class="px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 text-[9px] font-bold uppercase">YouTube</span>`
@@ -1938,8 +1989,9 @@
           <div class="flex items-center justify-between pt-1 border-t border-white/5 text-[11px] text-slate-500">
             <span>${track.duration ? formatTime(track.duration) : 'Full Song'}</span>
             <div class="flex items-center gap-1">
-              <button class="track-like-btn p-1 rounded-lg hover:bg-white/10 ${isLiked(track.id) ? 'text-rose-400' : 'text-slate-400'}" data-list="${listRefName}" data-idx="${index}" title="Like">♥</button>
-              <button class="track-pl-btn p-1 rounded-lg hover:bg-white/10 text-slate-400 hover:text-emeraldJoy" data-list="${listRefName}" data-idx="${index}" title="Add to Playlist">+</button>
+              <button class="track-like-btn px-2 py-1 text-base leading-none rounded-lg hover:bg-white/10 ${isLiked(track.id) ? 'text-rose-400' : 'text-slate-400'}" data-list="${listRefName}" data-idx="${index}" title="${isLiked(track.id) ? 'Remove from Liked' : 'Like'}">${isLiked(track.id) ? '♥' : '♡'}</button>
+              <button class="track-pl-btn px-2 py-1 text-base leading-none rounded-lg hover:bg-white/10 text-slate-400 hover:text-emeraldJoy" data-list="${listRefName}" data-idx="${index}" title="Add to Playlist">+</button>
+              ${opts.removable ? `<button class="track-remove-btn px-2 py-1 text-sm leading-none rounded-lg hover:bg-rose-500/15 text-slate-400 hover:text-rose-400" data-list="${listRefName}" data-idx="${index}" title="Remove">✕</button>` : ''}
             </div>
           </div>
         </div>
@@ -2139,6 +2191,48 @@
       });
     }
 
+    function getOpenPlaylist() {
+      return state.playlists.find(p => p.id === state.openPlaylistId) || null;
+    }
+    function renderPlaylistDetail() {
+      const pl = getOpenPlaylist();
+      return `
+        <div class="flex items-center justify-between gap-3">
+          <div class="flex items-center gap-2 min-w-0">
+            <button id="plBackBtn" class="px-3 py-1.5 rounded-full bg-white/10 text-white text-xs font-bold shrink-0">← Back</button>
+            <div class="min-w-0">
+              <h3 class="font-bold text-white truncate">${escHTML(pl.name)}</h3>
+              <p class="text-xs text-slate-400">${pl.tracks.length} songs</p>
+            </div>
+          </div>
+          ${pl.tracks.length ? `<button id="plPlayAllBtn" class="px-4 py-2 rounded-full bg-emeraldJoy text-slate-950 text-xs font-bold shrink-0">Play All</button>` : ''}
+        </div>
+        ${pl.tracks.length
+          ? `<div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">${pl.tracks.map((t, i) => renderTrackCard(t, i, 'playlist', { removable: true })).join('')}</div>`
+          : `<div class="glass rounded-3xl p-10 text-center text-sm text-slate-400">This playlist is empty. Tap + on any song to add it here.</div>`}
+      `;
+    }
+    function removeFromList(name, idx) {
+      if (name === 'liked') {
+        state.likedTracks.splice(idx, 1);
+        saveJSON(LS_KEYS.liked, state.likedTracks);
+        showToast('Removed from Liked Songs');
+      } else if (name === 'recent') {
+        state.recentTracks.splice(idx, 1);
+        saveJSON(LS_KEYS.recent, state.recentTracks);
+        showToast('Removed from Recently Played');
+      } else if (name === 'playlist') {
+        const pl = getOpenPlaylist();
+        if (!pl) return;
+        pl.tracks.splice(idx, 1);
+        saveJSON(LS_KEYS.playlists, state.playlists);
+        renderSidebarPlaylists();
+        showToast(`Removed from "${pl.name}"`);
+      }
+      updatePlayerUI();
+      renderView();
+    }
+
     function renderLibraryView() {
       const tabs = [
         { id: 'liked', label: `Liked Songs (${state.likedTracks.length})` },
@@ -2152,18 +2246,19 @@
               <button data-lib-tab="${t.id}" class="lib-tab-btn px-4 py-2 rounded-full text-xs font-semibold transition ${state.libraryTab === t.id ? 'bg-emeraldJoy text-slate-950' : 'bg-panel text-slate-300 hover:bg-panelHover'}">${t.label}</button>
             `).join('')}
           </div>
-          ${state.libraryTab === 'playlists' ? `<button id="libNewPlBtn" class="px-4 py-2 rounded-full bg-tealJoy text-slate-950 text-xs font-bold">+ New Playlist</button>` : ''}
+          ${state.libraryTab === 'playlists' && !state.openPlaylistId ? `<button id="libNewPlBtn" class="px-4 py-2 rounded-full bg-tealJoy text-slate-950 text-xs font-bold">+ New Playlist</button>` : ''}
+          ${(state.libraryTab === 'liked' && state.likedTracks.length) || (state.libraryTab === 'recent' && state.recentTracks.length) ? `<button id="libClearBtn" class="px-4 py-2 rounded-full bg-rose-500/15 text-rose-300 text-xs font-bold">Clear all</button>` : ''}
         </div>
 
         ${state.libraryTab === 'liked' ? (
           state.likedTracks.length
-            ? `<div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">${state.likedTracks.map((t, i) => renderTrackCard(t, i, 'liked')).join('')}</div>`
+            ? `<div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">${state.likedTracks.map((t, i) => renderTrackCard(t, i, 'liked', { removable: true })).join('')}</div>`
             : `<div class="glass rounded-3xl p-10 text-center text-sm text-slate-400">No liked songs yet. Tap the heart on any song to save it here.</div>`
         ) : state.libraryTab === 'recent' ? (
           state.recentTracks.length
-            ? `<div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">${state.recentTracks.map((t, i) => renderTrackCard(t, i, 'recent')).join('')}</div>`
+            ? `<div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">${state.recentTracks.map((t, i) => renderTrackCard(t, i, 'recent', { removable: true })).join('')}</div>`
             : `<div class="glass rounded-3xl p-10 text-center text-sm text-slate-400">Your recently played songs will appear here.</div>`
-        ) : (
+        ) : state.openPlaylistId && getOpenPlaylist() ? renderPlaylistDetail() : (
           state.playlists.length
             ? `<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                 ${state.playlists.map(pl => `
@@ -2173,6 +2268,7 @@
                       <p class="text-xs text-slate-400">${pl.tracks.length} songs</p>
                     </div>
                     <div class="flex items-center gap-2">
+                      <button class="pl-open-btn px-3.5 py-1.5 rounded-full bg-white/10 text-white text-xs font-bold" data-pl-id="${pl.id}">Open</button>
                       <button class="pl-play-btn px-3.5 py-1.5 rounded-full bg-emeraldJoy text-slate-950 text-xs font-bold" data-pl-id="${pl.id}">Play</button>
                       <button class="pl-del-btn p-2 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-white/5" data-pl-id="${pl.id}">✕</button>
                     </div>
@@ -2185,9 +2281,26 @@
 
       bindCommonTrackEvents();
       document.querySelectorAll('.lib-tab-btn').forEach(btn => {
-        btn.addEventListener('click', () => { state.libraryTab = btn.dataset.libTab; renderView(); });
+        btn.addEventListener('click', () => { state.libraryTab = btn.dataset.libTab; state.openPlaylistId = null; renderView(); });
       });
       document.getElementById('libNewPlBtn')?.addEventListener('click', () => openPlaylistModal(null));
+      document.getElementById('libClearBtn')?.addEventListener('click', () => {
+        const liked = state.libraryTab === 'liked';
+        if (!confirm(liked ? 'Remove all Liked Songs?' : 'Clear Recently Played?')) return;
+        if (liked) { state.likedTracks = []; saveJSON(LS_KEYS.liked, []); }
+        else { state.recentTracks = []; saveJSON(LS_KEYS.recent, []); }
+        showToast(liked ? 'All Liked Songs removed' : 'Recently Played cleared');
+        updatePlayerUI();
+        renderView();
+      });
+      document.querySelectorAll('.pl-open-btn').forEach(btn => {
+        btn.addEventListener('click', () => { state.openPlaylistId = btn.dataset.plId; renderView(); });
+      });
+      document.getElementById('plBackBtn')?.addEventListener('click', () => { state.openPlaylistId = null; renderView(); });
+      document.getElementById('plPlayAllBtn')?.addEventListener('click', () => {
+        const pl = getOpenPlaylist();
+        if (pl && pl.tracks.length) playTrackFromList(pl.tracks, 0);
+      });
       document.querySelectorAll('.pl-play-btn').forEach(btn => {
         btn.addEventListener('click', () => {
           const pl = state.playlists.find(p => p.id === btn.dataset.plId);
@@ -2197,6 +2310,7 @@
       });
       document.querySelectorAll('.pl-del-btn').forEach(btn => {
         btn.addEventListener('click', () => {
+          if (!confirm('Delete this playlist?')) return;
           state.playlists = state.playlists.filter(p => p.id !== btn.dataset.plId);
           saveJSON(LS_KEYS.playlists, state.playlists);
           renderSidebarPlaylists();
@@ -2299,19 +2413,19 @@
       document.querySelectorAll('.qual-btn').forEach(btn => {
         btn.addEventListener('click', () => {
           state.audioQuality = btn.dataset.qual;
-          localStorage.setItem(LS_KEYS.quality, state.audioQuality);
+          safeLS.setItem(LS_KEYS.quality, state.audioQuality);
           showToast(`Audio quality set to ${state.audioQuality}`, 'success');
           renderView();
         });
       });
       document.getElementById('saveYtKeyBtn').addEventListener('click', () => {
         state.ytApiKey = document.getElementById('ytKeyInput').value.trim();
-        localStorage.setItem(LS_KEYS.ytKey, state.ytApiKey);
+        safeLS.setItem(LS_KEYS.ytKey, state.ytApiKey);
         showToast(state.ytApiKey ? 'YouTube API Key saved' : 'YouTube API Key cleared', 'success');
       });
       document.getElementById('saveCustomInstBtn').addEventListener('click', () => {
         state.customInstance = document.getElementById('customInstInput').value.trim();
-        localStorage.setItem(LS_KEYS.customInst, state.customInstance);
+        safeLS.setItem(LS_KEYS.customInst, state.customInstance);
         showToast('Custom instance URL saved', 'success');
       });
     }
@@ -2322,10 +2436,17 @@
       if (name === 'liked') return state.likedTracks;
       if (name === 'recent') return state.recentTracks;
       if (name === 'local') return state.localTracks;
+      if (name === 'playlist') { const pl = getOpenPlaylist(); return pl ? pl.tracks : []; }
       return [];
     }
 
     function bindCommonTrackEvents() {
+      viewContainer.querySelectorAll('.track-remove-btn').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          removeFromList(btn.dataset.list, parseInt(btn.dataset.idx, 10));
+        });
+      });
       viewContainer.querySelectorAll('[data-play-list]').forEach(card => {
         card.addEventListener('click', (e) => {
           if (e.target.closest('button')) return;
@@ -2338,7 +2459,6 @@
           e.stopPropagation();
           const list = getListByName(btn.dataset.list);
           toggleLike(list[parseInt(btn.dataset.idx, 10)]);
-          renderView();
         });
       });
       viewContainer.querySelectorAll('.track-pl-btn').forEach(btn => {
@@ -2442,6 +2562,9 @@
         const btn = document.getElementById(id);
         btn.classList.toggle('text-rose-400', liked);
         btn.classList.toggle('text-slate-400', !liked);
+        btn.title = liked ? 'Remove from Liked Songs' : 'Like Song';
+        const svg = btn.querySelector('svg');
+        if (svg) svg.setAttribute('fill', liked ? 'currentColor' : 'none');
       });
 
       // Shuffle & Repeat
@@ -2678,9 +2801,8 @@
 
       // Header Search
       const searchInput = document.getElementById('headerSearchInput');
-      const triggerSearch = () => runSearch(searchInput.value, false);
-      document.getElementById('headerSearchBtn').addEventListener('click', triggerSearch);
-      searchInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') triggerSearch(); });
+      const triggerSearch = () => { searchInput.blur(); runSearch(searchInput.value, false); };
+      searchInput.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); triggerSearch(); } });
 
       // Playback Transport
       document.getElementById('playPauseBtn').addEventListener('click', togglePlayPause);
@@ -2809,7 +2931,7 @@
       autoRadioEl.checked = state.autoRadio;
       autoRadioEl.addEventListener('change', (e) => {
         state.autoRadio = e.target.checked;
-        localStorage.setItem(LS_KEYS.autoRadio, String(state.autoRadio));
+        safeLS.setItem(LS_KEYS.autoRadio, String(state.autoRadio));
       });
 
       // Equalizer Modal
@@ -2889,6 +3011,13 @@
       startVisualizerLoop();
       discoverLiveInstances();
       loadHomeCategory('new', false);
+      // Load the YouTube player in the background so a slow/blocked youtube.com can't freeze startup
+      const yts = document.createElement('script');
+      yts.src = 'https://www.youtube.com/iframe_api';
+      yts.async = true;
+      document.head.appendChild(yts);
+      const boot = document.getElementById('dwBootNotice');
+      if (boot) boot.remove();
     });
   </script>
 
@@ -2953,6 +3082,7 @@
         var q = document.getElementById('queueDrawer');
         if (!q.classList.contains('translate-x-full')) { q.classList.add('translate-x-full'); return true; }
         if (isShown('nowPlayingModal')) { document.getElementById('closeNowPlayingBtn').click(); return true; }
+        if (state.nav === 'library' && state.openPlaylistId) { state.openPlaylistId = null; renderView(); return true; }
         if (state.nav !== 'home') { state.nav = 'home'; updateNavHighlight(); renderView(); return true; }
         return false;
       };
