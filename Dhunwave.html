@@ -110,6 +110,14 @@
       cursor: pointer;
     }
 
+    .np-eq { display: flex; align-items: flex-end; gap: 2px; height: 12px; }
+    .np-eq i { display: block; width: 3px; height: 100%; border-radius: 2px; background: #1db954; transform-origin: bottom; transform: scaleY(0.35); animation: npEq 1s ease-in-out infinite; }
+    .np-eq i:nth-child(2) { animation-duration: 0.8s; animation-delay: -0.3s; background: #00d2a0; }
+    .np-eq i:nth-child(3) { animation-duration: 1.15s; animation-delay: -0.6s; }
+    .np-eq i:nth-child(4) { animation-duration: 0.9s; animation-delay: -0.15s; background: #00d2a0; }
+    .np-eq.paused i { animation-play-state: paused; opacity: 0.55; }
+    @keyframes npEq { 0%, 100% { transform: scaleY(0.3); } 50% { transform: scaleY(1); } }
+    @media (prefers-reduced-motion: reduce) { .np-eq i { animation: none; transform: scaleY(0.6); } }
     @keyframes eqBar {
       0%, 100% { height: 22%; }
       50% { height: 100%; }
@@ -700,7 +708,8 @@
       quality: 'dhunwave_unl_quality',
       eq: 'dhunwave_unl_eq',
       autoRadio: 'dhunwave_unl_autoradio',
-      seenNew: 'dhunwave_unl_seen_new'
+      seenNew: 'dhunwave_unl_seen_new',
+      saavnMatch: 'dhunwave_unl_saavn_match'
     };
 
     // Global App State
@@ -1340,12 +1349,8 @@
       const q = cleanTitleForLyrics(track.title).replace(/\s+/g, ' ').trim();
       const ctx = track.title + ' ' + track.artist;
       // 1) Same song in the 320kbps catalog
-      try {
-        const s = await searchSaavn(q, 1, 10);
-        const hit = s.find(t => containsAll(toks(ctx), toks(t.title)) &&
-          despace(normTitle(ctx)).includes(despace(normTitle((t.artist || '').split(',')[0]))));
-        if (hit) return hit;
-      } catch {}
+      const m = await findSaavnMatch(track).catch(() => null);
+      if (m) return { ...m, id: track.id, viaYouTube: track.videoId };
       // 2) Another YouTube upload (lyric/audio uploads usually allow embedding)
       if (reason !== 'autoplay' && tried.size < 3) {
         try {
@@ -1419,6 +1424,56 @@
       }
       showToast(msg + ' — skipping', 'error');
       setTimeout(() => nextTrack(), 700);
+    }
+
+    const withTimeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]);
+    const saavnMatchCache = loadJSON(LS_KEYS.saavnMatch, {});
+    const saavnMissThisSession = new Set();
+    const versionWords = s => [...new Set((decodeEntities(String(s || '')).toLowerCase().match(VERSION_WORDS) || []).map(v => v.replace(/[^a-z0-9]/g, '')))];
+    // Finds the same song in the ad-free 320kbps catalog (cached per video), so YouTube's own player
+    // (which shows YouTube's ads and pauses in the background) is only used when there is no other copy.
+    async function findSaavnMatch(track) {
+      if (!track || !track.videoId) return null;
+      if (saavnMatchCache[track.videoId]) return saavnMatchCache[track.videoId];
+      if (saavnMissThisSession.has(track.videoId)) return null;
+      const q = cleanTitleForLyrics(track.title).replace(/\s+/g, ' ').trim();
+      const ctx = track.title + ' ' + track.artist;
+      const ytVersions = versionWords(track.title);
+      let hit = null;
+      try {
+        const list = await searchSaavn(q, 1, 10);
+        hit = list.find(t => containsAll(toks(ctx), toks(t.title)) &&
+          despace(normTitle(ctx)).includes(despace(normTitle((t.artist || '').split(',')[0]))) &&
+          ytVersions.every(v => versionWords(t.title).includes(v))) || null;
+      } catch { return null; } // network problem: don't cache
+      if (hit) {
+        saavnMatchCache[track.videoId] = hit;
+        const keys = Object.keys(saavnMatchCache);
+        if (keys.length > 400) delete saavnMatchCache[keys[0]];
+        saveJSON(LS_KEYS.saavnMatch, saavnMatchCache);
+      } else {
+        saavnMissThisSession.add(track.videoId);
+      }
+      return hit;
+    }
+    function nowBadgeHTML() {
+      return `<div class="card-now absolute bottom-2 left-2 flex items-center gap-1.5 pl-2 pr-2.5 py-1 rounded-full bg-black/60 backdrop-blur-sm shadow-lg">
+        <div class="np-eq ${state.isPlaying ? '' : 'paused'}"><i></i><i></i><i></i><i></i></div>
+        <span class="text-[10px] font-semibold text-white tracking-wide">${state.isPlaying ? 'Playing' : 'Paused'}</span>
+      </div>`;
+    }
+    // Updates the playing badge/highlight on visible cards without re-rendering the page
+    function refreshNowPlayingBadges() {
+      const curId = state.currentTrack && state.currentTrack.id;
+      document.querySelectorAll('.card-now').forEach(e => e.remove());
+      document.querySelectorAll('[data-track-id]').forEach(card => {
+        const on = !!curId && card.dataset.trackId === curId;
+        card.classList.toggle('border-emeraldJoy/50', on);
+        card.classList.toggle('border-white/5', !on);
+        const h = card.querySelector('h4');
+        if (h) { h.classList.toggle('text-emeraldJoy', on); h.classList.toggle('text-white', !on); }
+        if (on) { const art = card.querySelector('.card-art'); if (art) art.insertAdjacentHTML('beforeend', nowBadgeHTML()); }
+      });
     }
 
     function initWebAudioEQ() {
@@ -1518,8 +1573,10 @@
       state.currentTrack = track;
       state.isLoadingTrack = true;
       state.isPlaying = false;
-      updatePlayerUI();
+      state.activeEngine = null; // events from the previous song's player are ignored from here on
       stopAllEngines();
+      syncProgressUI(0, track.duration || 0);
+      updatePlayerUI();
       addToRecent(track);
       fetchSyncedLyrics(track);
 
@@ -1528,6 +1585,7 @@
         const url = track.source === 'saavn' ? (pickSaavnUrl(track.downloadUrls) || track.audioUrl) : track.audioUrl;
         state.activeEngine = track.source === 'local' ? 'local' : 'saavn';
         try {
+          if (IS_IOS) throw new Error('ios-single-element');
           initWebAudioEQ();
           eqAudio.src = url;
           eqAudio.volume = state.muted ? 0 : state.volume;
@@ -1565,6 +1623,15 @@
 
       // Engine 2 & 3: YouTube Track (Ad-Free Direct Audio -> YouTube No-Cookie Embed Fallback)
       if (track.source === 'youtube') {
+        if (!forceYtEmbed && state.npMode !== 'video') {
+          const match = await withTimeout(findSaavnMatch(track), 4500).catch(() => null);
+          if (myLoad !== state.loadToken) return;
+          if (match) {
+            // keep the YouTube id so Liked / highlights still recognise the song
+            state.queue[state.currentIndex] = { ...match, id: track.id, viaYouTube: track.videoId };
+            return loadAndPlayCurrent();
+          }
+        }
         if (!forceYtEmbed && state.npMode !== 'video' && !(state.directDownUntil > Date.now())) {
           try {
             const directUrl = await resolveYouTubeDirectAudio(track.videoId);
@@ -1588,6 +1655,12 @@
         }
 
         // Engine 3: YouTube No-Cookie IFrame Player
+        if (document.hidden && !forceYtEmbed && (state.bgSkips || 0) < 15) {
+          state.bgSkips = (state.bgSkips || 0) + 1;
+          state.isLoadingTrack = false;
+          await nextTrack();
+          return;
+        }
         state.activeEngine = 'yt-embed';
         loadYouTubeEmbed(track.videoId);
       }
@@ -1596,6 +1669,9 @@
     function loadYouTubeEmbed(videoId) {
       if (!state.ytReady || !state.ytPlayer) {
         state.ytPendingId = videoId;
+        setTimeout(() => {
+          if (state.ytPendingId === videoId) { state.ytPendingId = null; recoverFromBlockedYouTube('timeout'); }
+        }, 12000);
         return;
       }
       try {
@@ -1650,6 +1726,7 @@
             if (state.activeEngine !== 'yt-embed') return;
             if (e.data === YT.PlayerState.PLAYING) {
               state.failStreak = 0;
+              state.bgSkips = 0;
               clearTimeout(state.embedWatchdog);
               state.isPlaying = true;
               state.isLoadingTrack = false;
@@ -1676,8 +1753,12 @@
       clearInterval(state.ytProgressTimer);
       state.ytProgressTimer = setInterval(() => {
         if (state.activeEngine !== 'yt-embed' || !state.ytPlayer || typeof state.ytPlayer.getCurrentTime !== 'function') return;
+        // While YouTube is still switching videos it reports the old video's time — skip those readings
+        const vd = typeof state.ytPlayer.getVideoData === 'function' ? state.ytPlayer.getVideoData() : null;
+        const want = state.currentTrack && state.currentTrack.videoId;
+        if (vd && vd.video_id && want && vd.video_id !== want) return;
         const cur = state.ytPlayer.getCurrentTime() || 0;
-        const dur = state.ytPlayer.getDuration() || 0;
+        const dur = state.ytPlayer.getDuration() || (state.currentTrack && state.currentTrack.duration) || 0;
         syncProgressUI(cur, dur);
       }, 400);
     }
@@ -1695,6 +1776,7 @@
         if (state.homeTracks.length) playTrackFromList(state.homeTracks, 0);
         return;
       }
+      if (state.isLoadingTrack && !state.activeEngine) return; // still finding this song
       if (state.activeEngine === 'yt-embed' && state.ytPlayer) {
         const ps = typeof state.ytPlayer.getPlayerState === 'function' ? state.ytPlayer.getPlayerState() : -1;
         if (ps === YT.PlayerState.PLAYING || ps === YT.PlayerState.BUFFERING) state.ytPlayer.pauseVideo();
@@ -1730,7 +1812,7 @@
         return { cur: state.ytPlayer.getCurrentTime() || 0, dur: state.ytPlayer.getDuration() || 0 };
       }
       const audio = getActiveHtmlAudio();
-      if (audio) return { cur: audio.currentTime || 0, dur: audio.duration || 0 };
+      if (audio) return { cur: audio.currentTime || 0, dur: (isFinite(audio.duration) && audio.duration > 0) ? audio.duration : ((state.currentTrack && state.currentTrack.duration) || 0) };
       return { cur: 0, dur: 0 };
     }
 
@@ -1797,10 +1879,14 @@
 
     // Bind HTML5 Audio Events
     [eqAudio, plainAudio].forEach(el => {
-      el.addEventListener('timeupdate', () => {
+      const pushTime = () => {
         if (getActiveHtmlAudio() !== el || el.dataset.unlocking) return;
-        syncProgressUI(el.currentTime || 0, el.duration || 0);
-      });
+        const d = isFinite(el.duration) && el.duration > 0 ? el.duration : ((state.currentTrack && state.currentTrack.duration) || 0);
+        syncProgressUI(el.currentTime || 0, d);
+      };
+      el.addEventListener('timeupdate', pushTime);
+      el.addEventListener('loadedmetadata', pushTime);
+      el.addEventListener('durationchange', pushTime);
       el.addEventListener('ended', () => {
         if (getActiveHtmlAudio() !== el || el.dataset.unlocking) return;
         handleTrackEnded();
@@ -1810,6 +1896,7 @@
         state.isPlaying = true;
         state.isLoadingTrack = false;
         state.failStreak = 0;
+        state.bgSkips = 0;
         updatePlayerUI();
       });
       el.addEventListener('error', () => {
@@ -1964,8 +2051,8 @@
         : `<span class="px-1.5 py-0.5 rounded bg-emeraldJoy/20 text-emeraldJoy text-[9px] font-bold uppercase">320kbps Ad-Free</span>`;
 
       return `
-        <div class="group bg-panel hover:bg-panelHover border ${active ? 'border-emeraldJoy/50' : 'border-white/5'} rounded-2xl p-3 transition flex flex-col gap-2.5 cursor-pointer relative" data-play-list="${listRefName}" data-play-idx="${index}">
-          <div class="relative aspect-square rounded-xl overflow-hidden bg-obsidian">
+        <div class="group bg-panel hover:bg-panelHover border ${active ? 'border-emeraldJoy/50' : 'border-white/5'} rounded-2xl p-3 transition flex flex-col gap-2.5 cursor-pointer relative" data-track-id="${escHTML(track.id)}" data-play-list="${listRefName}" data-play-idx="${index}">
+          <div class="card-art relative aspect-square rounded-xl overflow-hidden bg-obsidian">
             <img src="${escHTML(track.artwork)}" alt="${escHTML(track.title)}" loading="lazy" onerror="this.onerror=null;this.src=DW_PH" class="w-full h-full object-cover group-hover:scale-105 transition duration-300" />
             <div class="absolute top-2 left-2">${badge}</div>
             ${state.freshIds && state.freshIds.has(track.id) ? `<div class="absolute top-2 right-2 px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 text-[9px] font-extrabold shadow">NEW</div>` : ''}
@@ -1974,13 +2061,7 @@
                 <svg class="w-5 h-5 ml-0.5" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
               </div>
             </div>
-            ${active && state.isPlaying ? `
-              <div class="absolute bottom-2 right-2 px-2 py-1 rounded-lg bg-obsidian/85 flex items-end gap-0.5 h-6">
-                <span class="w-1 bg-emeraldJoy rounded-full playing-bar-1"></span>
-                <span class="w-1 bg-tealJoy rounded-full playing-bar-2"></span>
-                <span class="w-1 bg-emeraldJoy rounded-full playing-bar-3"></span>
-              </div>
-            ` : ''}
+            ${active ? nowBadgeHTML() : ''}
           </div>
           <div class="min-w-0">
             <h4 class="text-sm font-semibold ${active ? 'text-emeraldJoy' : 'text-white'} truncate">${escHTML(track.title)}</h4>
@@ -3051,7 +3132,24 @@
         h('nexttrack', function () { nextTrack(); });
         h('previoustrack', function () { prevTrack(); });
         h('seekto', function (d) { if (d && typeof d.seekTime === 'number') seekTo(d.seekTime); });
+        h('seekbackward', function () { var c = getCurrentPlaybackTime().cur; seekTo(Math.max(0, c - 10)); });
+        h('seekforward', function () { var c = getCurrentPlaybackTime().cur; seekTo(c + 10); });
       }
+
+      // Lock-screen / notification scrubber position (iPhone + Android app), throttled
+      var origSync = syncProgressUI, lastPosPush = 0, lastPosDur = -1;
+      syncProgressUI = function (cur, dur) {
+        origSync.apply(this, arguments);
+        var now = Date.now();
+        if (now - lastPosPush < 4000 && Math.round(dur) === lastPosDur) return;
+        lastPosPush = now; lastPosDur = Math.round(dur);
+        try {
+          if (ms && ms.setPositionState && dur > 0 && isFinite(dur)) {
+            ms.setPositionState({ duration: dur, position: Math.max(0, Math.min(cur, dur)), playbackRate: state.playbackSpeed || 1 });
+          }
+          if (window.DhunwaveAndroid && DhunwaveAndroid.onPosition) DhunwaveAndroid.onPosition(Math.round(cur || 0), Math.round(dur || 0), !!state.isPlaying);
+        } catch (e) {}
+      };
 
       // 3) Report playback to the Android app (notification + background keep-alive) and to Media Session
       var lastKey = '';
@@ -3063,7 +3161,10 @@
           var key = (state.isPlaying ? 1 : 0) + '|' + (t ? t.id : '');
           if (key === lastKey) return;
           lastKey = key;
-          if (window.DhunwaveAndroid) DhunwaveAndroid.onPlayback(!!state.isPlaying, t ? t.title : '', t ? t.artist : '');
+          refreshNowPlayingBadges();
+          var pt = getCurrentPlaybackTime();
+          if (window.DhunwaveAndroid) DhunwaveAndroid.onPlayback(!!state.isPlaying, t ? t.title : '', t ? t.artist : '',
+            t ? (t.artwork || '') : '', Math.round(pt.dur || (t && t.duration) || 0), Math.round(pt.cur || 0));
           if (ms && t) {
             if (window.MediaMetadata) ms.metadata = new MediaMetadata({
               title: t.title, artist: t.artist, album: t.album || 'Dhunwave',
