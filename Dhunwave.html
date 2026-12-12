@@ -646,7 +646,9 @@
     }
     const IS_IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
     const SILENT_WAV = 'data:audio/wav;base64,UklGRrQBAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YZABAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICA';
-    const SAAVN_API = 'https://saavn.sumit.co';
+    const DEFAULT_SAAVN_API = 'https://saavn.sumit.co';
+    // The 320kbps catalog server can be changed in Settings (e.g. when the default one is down or rate limited)
+    let SAAVN_API = (safeLS.getItem('dhunwave_unl_catalog_api') || DEFAULT_SAAVN_API).trim().replace(/\/+$/, '');
 
     const SEED_PIPED = [
       'https://pipedapi.kavin.rocks',
@@ -904,37 +906,109 @@
       return downloadUrls[downloadUrls.length - 1]?.url || '';
     }
 
+    const toHttps = u => typeof u === 'string' ? u.replace(/^http:\/\//i, 'https://') : '';
     function normalizeSaavnTrack(song) {
-      const imgList = song.image || [];
-      const artwork = imgList[imgList.length - 1]?.url || imgList[0]?.url || DW_PH;
-      const primaryArtists = (song.artists?.primary || []).map(a => a.name).join(', ') || song.label || 'Unknown Artist';
+      const imgList = Array.isArray(song.image) ? song.image : [];
+      const last = imgList[imgList.length - 1] || {};
+      const artwork = toHttps(last.url || last.link || imgList[0]?.url || (typeof song.image === 'string' ? song.image.replace('150x150', '500x500') : '')) || DW_PH;
+      const primaryArtists = (song.artists?.primary || []).map(a => a.name).join(', ') || song.primaryArtists || song.primary_artists || song.label || 'Unknown Artist';
+      const dl = (song.downloadUrl || song.download_url || []).map(d => ({ quality: d.quality, url: toHttps(d.url || d.link) })).filter(d => d.url);
+      song = { ...song, downloadUrl: dl };
       return {
         id: `saavn_${song.id}`,
         saavnId: song.id,
         source: 'saavn',
-        title: decodeEntities(song.name || 'Untitled'),
+        title: decodeEntities(song.name || song.title || 'Untitled'),
         artist: decodeEntities(primaryArtists),
-        album: decodeEntities(song.album?.name || ''),
+        album: decodeEntities((song.album && song.album.name) || (typeof song.album === 'string' ? song.album : '')),
         duration: Number(song.duration) || 0,
-        released: (song.releaseDate && Date.parse(song.releaseDate)) || (Number(song.year) ? Date.UTC(Number(song.year), 0, 1) : 0),
+        released: ((song.releaseDate || song.release_date) && Date.parse(song.releaseDate || song.release_date)) || (Number(song.year) ? Date.UTC(Number(song.year), 0, 1) : 0),
         artwork,
         downloadUrls: song.downloadUrl || [],
         audioUrl: pickSaavnUrl(song.downloadUrl || [])
       };
     }
 
+    // cyberboysumanjay/JioSaavnAPI format (song, primary_artists, image, media_url, 320kbps)
+    function normalizeCyberTrack(s) {
+      const id = s.id || s.songid;
+      const media = toHttps(s.media_url || '');
+      const dl = [];
+      if (media) {
+        if (/_320\.mp4/.test(media)) dl.push({ quality: '96kbps', url: media.replace('_320.mp4', '_96.mp4') }, { quality: '160kbps', url: media.replace('_320.mp4', '_160.mp4') }, { quality: '320kbps', url: media });
+        else if (/_160\.mp4/.test(media)) dl.push({ quality: '96kbps', url: media.replace('_160.mp4', '_96.mp4') }, { quality: '160kbps', url: media });
+        else dl.push({ quality: '160kbps', url: media });
+      }
+      return {
+        id: `saavn_${id}`,
+        saavnId: id,
+        source: 'saavn',
+        title: decodeEntities(s.song || s.title || 'Untitled'),
+        artist: decodeEntities(s.primary_artists || s.singers || 'Unknown Artist'),
+        album: decodeEntities(s.album || ''),
+        duration: Number(s.duration) || 0,
+        released: (s.release_date && Date.parse(s.release_date)) || (Number(s.year) ? Date.UTC(Number(s.year), 0, 1) : 0),
+        artwork: toHttps(String(s.image || s.image_url || '').replace('150x150', '500x500')) || DW_PH,
+        downloadUrls: dl,
+        audioUrl: pickSaavnUrl(dl)
+      };
+    }
+
+    // ---- 320kbps catalog servers, tried in order; a failing one is skipped for 3 minutes ----
+    // 'sumit' = sumitkolhe/jiosaavn-api format (also used by jio.shnwaz.dev); 'cyber' = cyberboysumanjay/JioSaavnAPI
+    const CATALOG_SERVERS = [
+      { base: DEFAULT_SAAVN_API, kind: 'sumit' },
+      { base: 'https://jio.shnwaz.dev', kind: 'sumit' },
+      { base: 'https://saavnapi-nine.vercel.app', kind: 'cyber' }
+    ];
+    const catalogDownUntil = {};
+    state.catalogActive = '';
+    function catalogServers() {
+      const list = [];
+      if (SAAVN_API && SAAVN_API !== DEFAULT_SAAVN_API) list.push({ base: SAAVN_API, kind: 'sumit', custom: true });
+      CATALOG_SERVERS.forEach(s => { if (!list.some(x => x.base === s.base)) list.push(s); });
+      return list;
+    }
+    async function catalogCall(fnByServer, needSumit = false) {
+      const all = catalogServers().filter(s => !needSumit || s.kind === 'sumit');
+      const up = all.filter(s => !(catalogDownUntil[s.base] > Date.now()));
+      const order = up.length ? up : all;
+      let lastErr = new Error('no catalog server');
+      for (const s of order) {
+        try {
+          const r = await fnByServer(s);
+          delete catalogDownUntil[s.base];
+          if (state.catalogActive !== s.base) { state.catalogActive = s.base; if (state.nav === 'settings') renderView(); }
+          return r;
+        } catch (e) {
+          lastErr = e;
+          catalogDownUntil[s.base] = Date.now() + 3 * 60 * 1000;
+        }
+      }
+      throw lastErr;
+    }
+    async function searchSaavnOn(s, query, page, limit) {
+      if (s.kind === 'cyber') {
+        if (page > 1) return []; // this server has no paging
+        const data = await fetchWithTimeout(`${s.base}/result/?query=${encodeURIComponent(query)}`, 8000);
+        const list = Array.isArray(data) ? data : (Array.isArray(data?.songs) ? data.songs : null);
+        if (!list) throw new Error('unexpected response');
+        return list.map(normalizeCyberTrack).filter(t => t.audioUrl && t.saavnId);
+      }
+      const data = await fetchWithTimeout(`${s.base}/api/search/songs?query=${encodeURIComponent(query)}&page=${page}&limit=${limit}`, 6000);
+      if (!data || !data.data) throw new Error('unexpected response');
+      return (data.data.results || []).map(normalizeSaavnTrack).filter(t => t.audioUrl);
+    }
     async function searchSaavn(query, page = 1, limit = 25) {
-      const url = `${SAAVN_API}/api/search/songs?query=${encodeURIComponent(query)}&page=${page}&limit=${limit}`;
-      const data = await fetchWithTimeout(url, 6000);
-      const list = data?.data?.results || [];
-      return list.map(normalizeSaavnTrack).filter(t => t.audioUrl);
+      return catalogCall(s => searchSaavnOn(s, query, page, limit));
     }
 
     async function fetchSaavnSuggestions(saavnId, limit = 15) {
-      const url = `${SAAVN_API}/api/songs/${encodeURIComponent(saavnId)}/suggestions?limit=${limit}`;
-      const data = await fetchWithTimeout(url, 6000);
-      const list = data?.data || [];
-      return list.map(normalizeSaavnTrack).filter(t => t.audioUrl);
+      return catalogCall(async s => {
+        const data = await fetchWithTimeout(`${s.base}/api/songs/${encodeURIComponent(saavnId)}/suggestions?limit=${limit}`, 6000);
+        if (!data || !Array.isArray(data.data)) throw new Error('unexpected response');
+        return data.data.map(normalizeSaavnTrack).filter(t => t.audioUrl);
+      }, true);
     }
 
     async function searchYouTubeAPIv3(query, pageToken = null) {
@@ -1208,7 +1282,7 @@
         if (!append && state.homeTracks.length) state.homeLoadedAt = Date.now();
         if (cat.fresh && !append) markFreshReleases(state.homeTracks);
         if (!state.homeTracks.length) {
-          state.homeError = 'Could not reach live music servers. Check your internet connection and tap Retry.';
+          state.homeError = 'Could not reach live music servers. Check your internet connection and tap Retry. If 320kbps songs stay missing, open Settings > 320kbps Catalog Server and tap Check all servers.';
         }
       } catch {
         state.homeError = 'Unable to load live tracks right now. Tap Retry to try again.';
@@ -1394,7 +1468,7 @@
     async function findSaavnArtist(query) {
       const core = normTitle(query).replace(/\b(all|best|top|hit|hits|playlist|collection|jukebox|nonstop|mashup)\b/g, ' ').replace(/\s+/g, ' ').trim();
       if (core.length < 3) return null;
-      const data = await fetchWithTimeout(`${SAAVN_API}/api/search/artists?query=${encodeURIComponent(core)}&limit=5`, 6000);
+      const data = await catalogCall(s => fetchWithTimeout(`${s.base}/api/search/artists?query=${encodeURIComponent(core)}&limit=5`, 6000), true);
       const list = data?.data?.results || [];
       for (const a of list) {
         const n = normTitle(a.name || '');
@@ -1406,7 +1480,7 @@
       return null;
     }
     async function fetchArtistSongs(artistId, page) {
-      const data = await fetchWithTimeout(`${SAAVN_API}/api/artists/${encodeURIComponent(artistId)}/songs?page=${page}&sortBy=popularity&sortOrder=desc`, 7000);
+      const data = await catalogCall(s => fetchWithTimeout(`${s.base}/api/artists/${encodeURIComponent(artistId)}/songs?page=${page}&sortBy=popularity&sortOrder=desc`, 7000), true);
       const d = data?.data || {};
       const songs = (d.songs || d.results || []).map(normalizeSaavnTrack).filter(t => t.audioUrl);
       return { songs, total: Number(d.total) || 0 };
@@ -2459,6 +2533,24 @@
         <div class="max-w-2xl space-y-5">
           <h2 class="text-xl font-bold text-white">Settings & Live Backends</h2>
 
+          <!-- 320kbps Catalog Server -->
+          <div class="glass rounded-2xl p-5 space-y-3 border border-emeraldJoy/20">
+            <h3 class="text-sm font-bold text-white">320kbps Catalog Server</h3>
+            <p class="text-xs text-slate-400">320kbps songs come from these servers. If one is down or rate limited, Dhunwave moves to the next one automatically. Now using: <span class="text-tealJoy font-semibold break-all">${escHTML(state.catalogActive || 'not connected yet')}</span></p>
+            <div id="catalogChain" class="space-y-1">
+              ${catalogServers().map((s, i) => `<div class="flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg bg-obsidian border border-white/5 text-[11px]"><span class="text-slate-300 break-all">${i + 1}. ${escHTML(s.base.replace(/^https?:\/\//, ''))}${s.custom ? ' (yours)' : ''}</span><span data-cat-state="${escHTML(s.base)}" class="shrink-0 ${catalogDownUntil[s.base] > Date.now() ? 'text-rose-400' : state.catalogActive === s.base ? 'text-emeraldJoy' : 'text-slate-500'}">${catalogDownUntil[s.base] > Date.now() ? 'down' : state.catalogActive === s.base ? 'in use' : ''}</span></div>`).join('')}
+            </div>
+            <button id="checkAllCatalogBtn" class="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-tealJoy text-xs font-bold">Check all servers</button>
+            <p class="text-xs text-slate-400 pt-2">Your own server (optional, tried first). Use an address of your own copy of sumitkolhe/jiosaavn-api.</p>
+            <input id="catalogApiInput" type="url" value="${SAAVN_API === DEFAULT_SAAVN_API ? '' : escHTML(SAAVN_API)}" placeholder="${escHTML(DEFAULT_SAAVN_API)}" class="w-full bg-obsidian border border-white/10 rounded-xl px-3.5 py-2 text-xs text-white outline-none focus:border-emeraldJoy" />
+            <div class="flex gap-2 flex-wrap">
+              <button id="testCatalogBtn" class="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-tealJoy text-xs font-bold">Test</button>
+              <button id="saveCatalogBtn" class="px-4 py-2 rounded-xl bg-emeraldJoy text-slate-950 text-xs font-bold">Save</button>
+              <button id="resetCatalogBtn" class="px-4 py-2 rounded-xl bg-white/5 text-slate-300 text-xs font-bold">Remove mine</button>
+            </div>
+            <p id="catalogStatus" class="text-[11px] text-slate-400 hidden"></p>
+          </div>
+
           <!-- Audio Quality -->
           <div class="glass rounded-2xl p-5 space-y-3">
             <h3 class="text-sm font-bold text-white">Direct Audio Quality (320kbps Ad-Free Catalog)</h3>
@@ -2490,6 +2582,57 @@
           </div>
         </div>
       `;
+
+      const catStatus = (msg, cls) => { const el = document.getElementById('catalogStatus'); el.textContent = msg; el.className = 'text-[11px] ' + cls; };
+      const catCandidate = () => (document.getElementById('catalogApiInput').value.trim() || DEFAULT_SAAVN_API).replace(/\/+$/, '');
+      document.getElementById('checkAllCatalogBtn').addEventListener('click', async () => {
+        const servers = catalogServers();
+        servers.forEach(s => { const el = document.querySelector(`[data-cat-state="${s.base}"]`); if (el) { el.textContent = 'checking…'; el.className = 'shrink-0 text-slate-300'; } });
+        await Promise.all(servers.map(async s => {
+          let ok = false;
+          try { ok = (await searchSaavnOn(s, 'arijit singh', 1, 5)).length > 0; } catch {}
+          if (ok) delete catalogDownUntil[s.base]; else catalogDownUntil[s.base] = Date.now() + 3 * 60 * 1000;
+          const el = document.querySelector(`[data-cat-state="${s.base}"]`);
+          if (el) { el.textContent = ok ? 'working' : 'not working'; el.className = 'shrink-0 ' + (ok ? 'text-emeraldJoy font-semibold' : 'text-rose-400'); }
+        }));
+        if (!state.homeTracks.some(t => t.source === 'saavn')) loadHomeCategory(state.homeCategory, false);
+      });
+      async function testCatalog(base) {
+        if (!/^https?:\/\//i.test(base)) throw new Error('address must start with https://');
+        const data = await fetchWithTimeout(`${base}/api/search/songs?query=${encodeURIComponent('arijit singh')}&limit=5`, 8000);
+        const list = data?.data?.results || [];
+        const playable = list.map(normalizeSaavnTrack).filter(t => t.audioUrl);
+        if (!playable.length) throw new Error('server answered, but returned no playable songs');
+        return playable.length;
+      }
+      const applyCatalog = (base) => {
+        SAAVN_API = base;
+        safeLS.setItem('dhunwave_unl_catalog_api', base === DEFAULT_SAAVN_API ? '' : base);
+        delete catalogDownUntil[base];
+        saavnMissThisSession.clear();
+        loadHomeCategory(state.homeCategory, false);
+        renderView();
+      };
+      document.getElementById('testCatalogBtn').addEventListener('click', async () => {
+        const base = catCandidate();
+        catStatus(`Testing ${base} ...`, 'text-slate-300');
+        try { const n = await testCatalog(base); catStatus(`Working: found ${n} playable songs. Tap Save to use it.`, 'text-emeraldJoy font-semibold'); }
+        catch (err) { catStatus(`Not working: ${err.message === 'Failed to fetch' ? 'could not reach the server' : err.message}`, 'text-rose-400'); }
+      });
+      document.getElementById('saveCatalogBtn').addEventListener('click', async () => {
+        const base = catCandidate();
+        catStatus(`Checking ${base} ...`, 'text-slate-300');
+        try { await testCatalog(base); }
+        catch (err) {
+          if (!confirm(`This server is not answering right now (${err.message}). Save it anyway?`)) { catStatus('Not saved.', 'text-rose-400'); return; }
+        }
+        applyCatalog(base);
+        showToast('320kbps catalog server saved', 'success');
+      });
+      document.getElementById('resetCatalogBtn').addEventListener('click', () => {
+        applyCatalog(DEFAULT_SAAVN_API);
+        showToast('Removed your server. Using the built-in servers');
+      });
 
       document.querySelectorAll('.qual-btn').forEach(btn => {
         btn.addEventListener('click', () => {
