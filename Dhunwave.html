@@ -165,6 +165,11 @@
     #queueDrawer, #eqModal, #sleepModal, #playlistModal { z-index: 70 !important; }
     #toastContainer { z-index: 80 !important; }
     #lyricsScrollBox { position: relative; }
+    @keyframes dwBar { 0%,100% { transform: scaleY(.35) } 50% { transform: scaleY(1) } }
+    .dw-bars span { display:inline-block; width:4px; height:16px; margin:0 1px; border-radius:2px; background:#1db954; transform-origin:bottom; animation: dwBar .9s ease-in-out infinite; }
+    .dw-bars span:nth-child(2) { animation-delay: .2s } .dw-bars span:nth-child(3) { animation-delay: .4s }
+    .dw-bars.paused span { animation-play-state: paused; }
+    .un-row.dragging { position: relative; z-index: 5; background: rgba(255,255,255,.08); box-shadow: 0 8px 24px rgba(0,0,0,.45); }
     /* Notch / home-indicator safe areas (iPhone, gesture-nav Android) */
     #appHeader { padding-top: calc(0.75rem + env(safe-area-inset-top, 0px)); }
     #nowPlayingModal { padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
@@ -427,6 +432,17 @@
       </button>
     </div>
 
+    <!-- Up Next sheet -->
+    <div id="upNextSheet" class="absolute left-0 right-0 bottom-0 z-20 flex flex-col rounded-t-3xl bg-[#121318]/95 backdrop-blur-xl border-t border-white/10 shadow-2xl transition-transform duration-300 ease-out" style="top:12%;transform:translateY(105%)">
+      <div id="upNextSheetHead" class="shrink-0 flex flex-col items-center pt-2.5 pb-3 touch-none cursor-pointer">
+        <span class="block w-10 h-1.5 rounded-full bg-white/40"></span>
+        <span class="mt-2 flex items-center gap-1 text-lg font-bold text-white">Up Next
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
+        </span>
+      </div>
+      <div id="upNextSheetList" class="flex-1 overflow-y-auto px-3 pb-6" style="padding-bottom:calc(1.5rem + env(safe-area-inset-bottom,0px))"></div>
+    </div>
+
     <!-- Main Now Playing Body -->
     <div class="relative z-10 flex-1 overflow-y-auto px-5 md:px-12 py-6 flex flex-col lg:flex-row items-center justify-center gap-8 max-w-6xl mx-auto w-full">
       <!-- Left Stage: Artwork / Video / Synced Lyrics + Visualizer -->
@@ -461,6 +477,15 @@
             <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
           </button>
         </div>
+
+        <!-- Up Next handle (tap or swipe up) -->
+        <button id="npUpNextToggle" class="-mt-1 mx-auto flex flex-col items-center gap-1 px-6 py-1 touch-none" title="Up Next">
+          <span class="block w-10 h-1.5 rounded-full bg-white/40"></span>
+          <span class="flex items-center gap-1 text-sm font-bold text-white">Up Next
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="18 15 12 9 6 15"/></svg>
+          </span>
+          <span id="npUpNextPeek" class="text-[11px] text-slate-400 max-w-[260px] truncate"></span>
+        </button>
 
         <!-- Seekbar -->
         <div class="space-y-1.5">
@@ -1439,6 +1464,18 @@
       return null;
     }
 
+    const ytSubCache = loadJSON('dhunwave_unl_yt_sub', {});
+    // The version of a song that actually plays (320kbps copy or replacement upload), so Liked saves that one
+    function playableVersionOf(track) {
+      if (!track || track.source !== 'youtube') return track;
+      const cur = state.currentTrack;
+      if (cur && cur.id === track.id && cur !== track && (cur.source === 'saavn' || cur.videoId !== track.videoId)) return cur;
+      const hit = saavnMatchCache[track.videoId];
+      if (hit) return { ...hit, id: track.id, viaYouTube: track.videoId };
+      if (ytSubCache[track.videoId]) return ytSubCache[track.videoId];
+      return track;
+    }
+
     async function recoverFromBlockedYouTube(reason) {
       const idx = state.currentIndex;
       const track = state.queue[idx];
@@ -1451,7 +1488,10 @@
         const sub = await findPlayableSubstitute(track, reason);
         if (state.currentIndex !== idx || state.queue[idx] !== track) return; // user moved on
         if (sub) {
-          state.queue[idx] = sub;
+          ytSubCache[track.videoId] = { ...sub, id: track.id };
+          const ks = Object.keys(ytSubCache); if (ks.length > 300) delete ytSubCache[ks[0]];
+          saveJSON('dhunwave_unl_yt_sub', ytSubCache);
+          state.queue[idx] = { ...sub, id: track.id };
           showToast(sub.source === 'saavn' ? 'Playing the 320kbps version instead' : 'Playing another upload of this song', 'success');
           state.recovering = false;
           await loadAndPlayCurrent();
@@ -1728,6 +1768,13 @@
           }
         }
 
+        // A replacement already found for this blocked video: use it straight away
+        const knownSub = ytSubCache[track.videoId];
+        if (knownSub && knownSub.videoId !== track.videoId) {
+          state.queue[state.currentIndex] = knownSub;
+          return loadAndPlayCurrent(forceYtEmbed);
+        }
+
         // Engine 3: YouTube No-Cookie IFrame Player
         if (document.hidden && !forceYtEmbed && (state.bgSkips || 0) < 15) {
           state.bgSkips = (state.bgSkips || 0) + 1;
@@ -1905,7 +1952,10 @@
         showToast('Auto-Radio: Loading similar songs...', 'info');
         try {
           let related = [];
-          if (state.currentTrack.source === 'saavn' && state.currentTrack.saavnId) {
+          const rp = state.radioPreview;
+          if (rp && rp.forId === state.currentTrack.id && rp.tracks && rp.tracks.length) {
+            related = rp.tracks;
+          } else if (state.currentTrack.source === 'saavn' && state.currentTrack.saavnId) {
             related = await fetchSaavnSuggestions(state.currentTrack.saavnId, 12);
           } else {
             const res = await unifiedFetch(`${state.currentTrack.artist} songs`, 1, null);
@@ -2102,7 +2152,7 @@
         state.likedTracks = state.likedTracks.filter(t => t.id !== track.id);
         showToast('Removed from Liked Songs');
       } else {
-        state.likedTracks.unshift(track);
+        state.likedTracks.unshift(playableVersionOf(track));
         showToast('Saved to Liked Songs', 'success');
       }
       saveJSON(LS_KEYS.liked, state.likedTracks);
@@ -2847,7 +2897,156 @@
     document.addEventListener('scroll', positionYtShell, true);
     setInterval(positionYtShell, 500);
 
+    // ---- Up Next sheet (Now Playing): current song, queue (like / reorder), Auto-Radio's likely picks ----
+    state.radioPreview = null; // { forId, tracks } — what Auto-Radio adds when the queue ends
+    async function loadRadioPreview(track) {
+      if (!track || (state.radioPreview && state.radioPreview.forId === track.id)) return;
+      state.radioPreview = { forId: track.id, tracks: null };
+      let related = [];
+      try { if (track.source === 'saavn' && track.saavnId) related = await fetchSaavnSuggestions(track.saavnId, 12); } catch {}
+      if (!related.length) { try { related = (await unifiedFetch(`${track.artist} songs`, 1, null)).tracks.slice(0, 12); } catch {} }
+      if (!state.radioPreview || state.radioPreview.forId !== track.id) return;
+      state.radioPreview = { forId: track.id, tracks: dedupeTracks(related.filter(t => t.id !== track.id), state.queue) };
+      renderUpNext();
+    }
+    function upNextSheetOpen() { return document.getElementById('upNextSheet').dataset.open === '1'; }
+    function setUpNextSheet(open) {
+      const sh = document.getElementById('upNextSheet');
+      sh.dataset.open = open ? '1' : '0';
+      sh.style.transition = '';
+      sh.style.transform = open ? 'translateY(0)' : 'translateY(105%)';
+      // The video floats above everything: tuck it away (it keeps playing) while the sheet is up
+      if (state.npMode === 'video') {
+        if (open) { ytHostShell.className = 'yt-audio-mode'; ytHostShell.removeAttribute('style'); }
+        else if (!document.getElementById('nowPlayingModal').classList.contains('hidden')) setNowPlayingMode('video');
+      }
+      if (open) renderUpNext();
+    }
+    const heartSVG = liked => `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="${liked ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>`;
+    function upNextRow(t, kind, idx, isCur) {
+      const liked = isLiked(t.id);
+      return `<div class="un-row flex items-center gap-3 px-2 py-2 rounded-xl ${isCur ? '' : 'active:bg-white/5'}" data-un-kind="${kind}" data-un-idx="${idx}">
+          <img src="${escHTML(t.artwork)}" onerror="this.onerror=null;this.src=DW_PH" class="w-14 h-14 rounded-lg object-cover shrink-0 pointer-events-none" />
+          <div class="min-w-0 flex-1 cursor-pointer" data-un-play>
+            <p class="text-sm font-semibold truncate ${isCur ? 'text-emeraldJoy' : 'text-white'}">${escHTML(t.title)}</p>
+            <p class="text-xs truncate ${isCur ? 'text-emeraldJoy/90' : 'text-slate-400'}">${escHTML(t.artist)}</p>
+          </div>
+          ${isCur ? `<div class="dw-bars ${state.isPlaying ? '' : 'paused'} shrink-0 pr-2 flex items-end"><span></span><span></span><span></span></div>` : `
+          <button data-un-like class="p-2 shrink-0 ${liked ? 'text-rose-400' : 'text-slate-300'}" title="${liked ? 'Remove from Liked' : 'Like'}">${heartSVG(liked)}</button>
+          ${kind === 'r' ? '<span class="w-8 shrink-0"></span>' : ''}
+          ${kind === 'q' ? `<button data-un-drag class="p-2 -mr-1 shrink-0 text-slate-300 touch-none cursor-grab" title="Drag to reorder"><svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="5" y1="10" x2="19" y2="10"/><line x1="5" y1="15" x2="19" y2="15"/></svg></button>` : ''}`}
+        </div>`;
+    }
+    function renderUpNext() {
+      const peek = document.getElementById('npUpNextPeek');
+      if (!peek) return;
+      const cur = state.currentTrack;
+      const after = state.queue.slice(state.currentIndex + 1);
+      const needRadio = !!cur && state.autoRadio && !state.shuffle && state.repeat === 'off' && after.length < 5;
+      const rp = needRadio && state.radioPreview && state.radioPreview.forId === cur.id ? state.radioPreview : null;
+      const radio = rp && rp.tracks ? rp.tracks.slice(0, 10) : [];
+      if (!cur) peek.textContent = '';
+      else if (state.shuffle) peek.textContent = 'Shuffle on';
+      else if (after[0]) peek.textContent = `Next: ${after[0].title}`;
+      else if (radio[0]) peek.textContent = `Next: ${radio[0].title}`;
+      else peek.textContent = '';
+      const open = upNextSheetOpen();
+      if (needRadio && (open || !after.length)) loadRadioPreview(cur);
+      if (!open) return;
+      const box = document.getElementById('upNextSheetList');
+      const keep = box.scrollTop;
+      let html = '';
+      if (cur) html += upNextRow(cur, 'cur', state.currentIndex, true);
+      if (state.shuffle) html += `<p class="px-2 pt-3 pb-1 text-[11px] text-slate-400">Shuffle is on — the next song is picked at random from these.</p>`;
+      html += after.map((t, i) => upNextRow(t, 'q', state.currentIndex + 1 + i, false)).join('');
+      if (radio.length) html += `<p class="px-2 pt-4 pb-1 text-[11px] font-bold uppercase tracking-wide text-tealJoy">Likely next · Auto-Radio</p>` + radio.map((t, i) => upNextRow(t, 'r', i, false)).join('');
+      else if (needRadio && (!rp || rp.tracks === null)) html += `<p class="px-2 py-3 text-xs text-slate-400">Finding similar songs…</p>`;
+      if (!cur) html = `<p class="px-2 py-6 text-center text-xs text-slate-400">Play a song to see what comes next.</p>`;
+      else if (!after.length && !radio.length && !(needRadio && (!rp || rp.tracks === null))) html += `<p class="px-2 py-3 text-xs text-slate-400">${state.autoRadio ? 'Nothing else queued.' : 'Nothing else queued. Turn on Auto-Radio in Settings to keep the music going.'}</p>`;
+      box.innerHTML = html;
+      box.scrollTop = keep;
+      box.querySelectorAll('.un-row').forEach(row => {
+        const kind = row.dataset.unKind, idx = parseInt(row.dataset.unIdx, 10);
+        const track = kind === 'r' ? radio[idx] : state.queue[idx];
+        row.querySelector('[data-un-play]').addEventListener('click', () => {
+          if (kind === 'cur') return;
+          if (kind === 'q') { state.currentIndex = idx; loadAndPlayCurrent(); return; }
+          state.queue.push(...dedupeTracks(radio.slice(idx), state.queue));
+          state.currentIndex += 1;
+          loadAndPlayCurrent();
+        });
+        const like = row.querySelector('[data-un-like]');
+        if (like) like.addEventListener('click', (e) => { e.stopPropagation(); toggleLike(track); renderUpNext(); });
+        const handle = row.querySelector('[data-un-drag]');
+        if (handle) bindUpNextDrag(row, handle, idx);
+      });
+    }
+    // Drag the ≡ handle to move a song up or down the queue
+    function bindUpNextDrag(row, handle, fromIdx) {
+      handle.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        const rows = Array.from(document.querySelectorAll('#upNextSheetList .un-row[data-un-kind="q"]'));
+        const first = state.currentIndex + 1, last = first + rows.length - 1;
+        const h = row.getBoundingClientRect().height;
+        const y0 = e.clientY;
+        let target = fromIdx;
+        row.classList.add('dragging');
+        try { handle.setPointerCapture(e.pointerId); } catch {}
+        const move = (ev) => {
+          const dy = ev.clientY - y0;
+          target = Math.max(first, Math.min(last, fromIdx + Math.round(dy / h)));
+          row.style.transform = `translateY(${dy}px)`;
+          rows.forEach(r => {
+            const i = parseInt(r.dataset.unIdx, 10);
+            if (r === row) return;
+            let shift = 0;
+            if (fromIdx < target && i > fromIdx && i <= target) shift = -h;
+            if (fromIdx > target && i < fromIdx && i >= target) shift = h;
+            r.style.transition = 'transform .15s'; r.style.transform = shift ? `translateY(${shift}px)` : '';
+          });
+        };
+        const up = () => {
+          handle.removeEventListener('pointermove', move);
+          handle.removeEventListener('pointerup', up);
+          handle.removeEventListener('pointercancel', up);
+          if (target !== fromIdx) {
+            const [t] = state.queue.splice(fromIdx, 1);
+            state.queue.splice(target, 0, t);
+            renderQueueDrawer();
+          } else renderUpNext();
+        };
+        handle.addEventListener('pointermove', move);
+        handle.addEventListener('pointerup', up);
+        handle.addEventListener('pointercancel', up);
+      });
+    }
+    // Swipe up on the handle to open, swipe down on the sheet's top to close
+    function bindUpNextSwipe() {
+      const sh = document.getElementById('upNextSheet');
+      const toggle = document.getElementById('npUpNextToggle');
+      const head = document.getElementById('upNextSheetHead');
+      let y0 = null, moved = false;
+      toggle.addEventListener('touchstart', e => { y0 = e.touches[0].clientY; moved = false; }, { passive: true });
+      toggle.addEventListener('touchmove', e => { if (y0 !== null && y0 - e.touches[0].clientY > 30) { moved = true; y0 = null; setUpNextSheet(true); } }, { passive: true });
+      toggle.addEventListener('click', () => { if (!moved) setUpNextSheet(true); moved = false; });
+      let hy = null, dragged = false;
+      head.addEventListener('touchstart', e => { hy = e.touches[0].clientY; dragged = false; sh.style.transition = 'none'; }, { passive: true });
+      head.addEventListener('touchmove', e => {
+        if (hy === null) return;
+        const dy = Math.max(0, e.touches[0].clientY - hy);
+        if (dy > 4) dragged = true;
+        sh.style.transform = `translateY(${dy}px)`;
+      }, { passive: true });
+      head.addEventListener('touchend', e => {
+        if (hy === null) return;
+        const dy = e.changedTouches[0].clientY - hy; hy = null;
+        setUpNextSheet(!(dy > 80));
+      });
+      head.addEventListener('click', () => { if (!dragged) setUpNextSheet(false); dragged = false; });
+    }
+
     function renderQueueDrawer() {
+      renderUpNext();
       const box = document.getElementById('queueContent');
       if (!box) return;
       if (!state.queue.length) {
@@ -3050,6 +3249,8 @@
       // Like
       document.getElementById('miniLikeBtn').addEventListener('click', (e) => { e.stopPropagation(); toggleLike(state.currentTrack); });
       document.getElementById('npLikeBtn').addEventListener('click', () => toggleLike(state.currentTrack));
+      bindUpNextSwipe();
+      document.getElementById('closeNowPlayingBtn').addEventListener('click', () => setUpNextSheet(false));
 
       // Seekbars
       ['seekSlider', 'npSeekSlider'].forEach(id => {
@@ -3266,6 +3467,12 @@
         document.addEventListener(ev, unlockAudio, { capture: true, once: true });
       });
 
+      // Songs liked before this update: swap in the version that actually plays, when it's known
+      try {
+        var fixedLiked = state.likedTracks.map(playableVersionOf);
+        if (fixedLiked.some(function (t, i) { return t !== state.likedTracks[i]; })) { state.likedTracks = fixedLiked; saveJSON(LS_KEYS.liked, fixedLiked); }
+      } catch (e) {}
+
       // 2) Lock-screen / notification / headphone controls (Media Session API)
       var ms = navigator.mediaSession;
       if (ms) {
@@ -3275,8 +3482,11 @@
         h('nexttrack', function () { nextTrack(); });
         h('previoustrack', function () { prevTrack(); });
         h('seekto', function (d) { if (d && typeof d.seekTime === 'number') seekTo(d.seekTime); });
-        h('seekbackward', function () { var c = getCurrentPlaybackTime().cur; seekTo(Math.max(0, c - 10)); });
-        h('seekforward', function () { var c = getCurrentPlaybackTime().cur; seekTo(c + 10); });
+        if (IS_IOS) { h('seekbackward', null); h('seekforward', null); } // iOS shows ±10s instead of next/previous when these are set
+        else {
+          h('seekbackward', function () { var c = getCurrentPlaybackTime().cur; seekTo(Math.max(0, c - 10)); });
+          h('seekforward', function () { var c = getCurrentPlaybackTime().cur; seekTo(c + 10); });
+        }
       }
 
       // Lock-screen / notification scrubber position (iPhone + Android app), throttled
@@ -3325,6 +3535,7 @@
         for (var id of ['eqModal', 'sleepModal', 'playlistModal']) { if (isShown(id)) { hideModal(id); return true; } }
         var q = document.getElementById('queueDrawer');
         if (!q.classList.contains('translate-x-full')) { q.classList.add('translate-x-full'); return true; }
+        if (isShown('nowPlayingModal') && upNextSheetOpen()) { setUpNextSheet(false); return true; }
         if (isShown('nowPlayingModal')) { document.getElementById('closeNowPlayingBtn').click(); return true; }
         if (state.nav === 'library' && state.openPlaylistId) { state.openPlaylistId = null; renderView(); return true; }
         if (state.nav !== 'home') { state.nav = 'home'; updateNavHighlight(); renderView(); return true; }
