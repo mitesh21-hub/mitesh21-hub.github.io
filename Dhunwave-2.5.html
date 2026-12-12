@@ -455,13 +455,22 @@
           <h2 id="videoTitle" class="text-base font-bold text-white leading-snug"></h2>
           <p id="videoMeta" class="text-xs text-slate-400"></p>
           <div class="flex gap-2 pt-1">
+            <button id="videoSaveBtn" class="px-3.5 py-1.5 rounded-full bg-white/10 text-slate-200 text-xs font-semibold">Save</button>
+            <button id="videoShareBtn" class="px-3.5 py-1.5 rounded-full bg-white/10 text-slate-200 text-xs font-semibold">Share</button>
             <button id="videoOpenYtBtn" class="px-3.5 py-1.5 rounded-full bg-white/10 text-slate-200 text-xs font-semibold">Open in YouTube</button>
+            <button id="videoMenuBtn" class="ml-auto p-2 rounded-full bg-white/10 text-slate-200" title="More options"><svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></button>
           </div>
         </div>
+        <div id="videoQueueBox" class="vm-hide"></div>
         <p class="vm-hide px-4 pt-3 pb-1 text-xs font-bold uppercase tracking-wide text-slate-400">More videos</p>
         <div id="videoMoreList" class="vm-hide px-2 pb-6 space-y-1"></div>
       </div>
     </div>
+  </div>
+
+  <!-- Video options sheet -->
+  <div id="videoSheet" class="hidden fixed inset-0 z-[80] bg-black/60 flex items-end justify-center">
+    <div id="videoSheetPanel" class="w-full max-w-md bg-[#15161d] rounded-t-3xl border-t border-white/10 p-2 pb-4" style="padding-bottom:calc(1rem + env(safe-area-inset-bottom,0px))"></div>
   </div>
 
   <!-- Fullscreen Now Playing Modal -->
@@ -2885,26 +2894,34 @@
       if (state.nav === 'videos') renderVideosView();
     }
     function currentVideoQuery() { const V = state.videos; return V.query || (VIDEO_CHIPS.find(c => c.id === V.chip) || VIDEO_CHIPS[0]).q; }
-    function videoCardHTML(v, i) {
-      return `<div class="video-card cursor-pointer group" data-video-idx="${i}">
+    function videoCardHTML(v, i, ctx = 'explore') {
+      return `<div class="video-card cursor-pointer group" data-video-idx="${i}" data-video-ctx="${ctx}">
           <div class="relative w-full rounded-xl overflow-hidden bg-panel" style="aspect-ratio:16/9">
             <img src="${escHTML(v.thumb)}" loading="lazy" onerror="this.onerror=null;this.src=DW_PH" class="w-full h-full object-cover group-hover:scale-[1.02] transition" />
             ${v.duration ? `<span class="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded bg-black/80 text-[11px] font-semibold text-white">${formatTime(v.duration)}</span>` : ''}
           </div>
-          <div class="pt-2 pb-1 px-0.5">
-            <p class="text-sm font-semibold text-white leading-snug line-clamp-2">${escHTML(v.title)}</p>
-            <p class="text-xs text-slate-400 mt-0.5 truncate">${escHTML(videoMeta(v))}</p>
+          <div class="pt-2 pb-1 px-0.5 flex gap-1">
+            <div class="min-w-0 flex-1">
+              <p class="text-sm font-semibold text-white leading-snug line-clamp-2">${escHTML(v.title)}</p>
+              <p class="text-xs text-slate-400 mt-0.5 truncate">${escHTML(videoMeta(v))}</p>
+            </div>
+            <button class="video-menu-btn shrink-0 -mr-1 p-1.5 h-8 rounded-full text-slate-300 hover:bg-white/10" title="More options"><svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></button>
           </div>
         </div>`;
     }
     function renderVideosView() {
       const V = state.videos;
-      if (!V.items.length && !V.loading && !V.error) { loadVideos(currentVideoQuery()); return; }
+      if (V.tab !== 'library' && !V.items.length && !V.loading && !V.error) { loadVideos(currentVideoQuery()); return; }
       viewContainer.innerHTML = `
         <div class="space-y-4">
           <div class="flex items-center justify-between gap-3">
             <h2 class="text-xl font-extrabold text-white">Videos</h2>
+            <div class="flex p-1 rounded-full bg-white/5 border border-white/10">
+              <button data-vtab="explore" class="px-3.5 py-1.5 rounded-full text-xs font-bold ${V.tab === 'explore' ? 'bg-emeraldJoy text-slate-950' : 'text-slate-300'}">Explore</button>
+              <button data-vtab="library" class="px-3.5 py-1.5 rounded-full text-xs font-bold ${V.tab === 'library' ? 'bg-emeraldJoy text-slate-950' : 'text-slate-300'}">Library</button>
+            </div>
           </div>
+          ${V.tab === 'library' ? renderVideoLibraryHTML() : `
           <div class="relative">
             <input id="videoSearchInput" type="search" enterkeyhint="search" value="${escHTML(V.query)}" placeholder="Search videos" class="w-full bg-panel border border-white/10 rounded-xl pl-10 pr-3.5 py-2.5 text-sm text-white outline-none focus:border-emeraldJoy" />
             <svg class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
@@ -2920,7 +2937,30 @@
             ${V.loading ? Array.from({ length: V.items.length ? 2 : 6 }, () => `<div><div class="w-full rounded-xl bg-white/5 animate-pulse" style="aspect-ratio:16/9"></div><div class="h-3.5 w-4/5 mt-2.5 rounded bg-white/5 animate-pulse"></div><div class="h-3 w-1/2 mt-2 rounded bg-white/5 animate-pulse"></div></div>`).join('') : ''}
           </div>
           ${!V.loading && V.items.length && (V.nextToken || V.items.length >= 15) ? `<div class="text-center"><button id="videoMoreBtn" class="px-5 py-2 rounded-full bg-white/10 text-slate-200 text-xs font-bold">Load more</button></div>` : ''}
+          `}
         </div>`;
+      viewContainer.querySelectorAll('[data-vtab]').forEach(b => b.addEventListener('click', () => { V.tab = b.dataset.vtab; V.openPl = null; renderVideosView(); }));
+      const ctxList = (ctx) => ctx === 'later' ? state.vlib.watchLater : ctx === 'history' ? state.vlib.history : ctx === 'pl' ? (state.vlib.playlists.find(p => p.id === V.openPl) || { videos: [] }).videos : V.items;
+      viewContainer.querySelectorAll('.video-card').forEach(c => {
+        const list = ctxList(c.dataset.videoCtx), v = list[parseInt(c.dataset.videoIdx, 10)];
+        c.addEventListener('click', (e) => { if (e.target.closest('.video-menu-btn')) return; openVideo(v, list); });
+        c.querySelector('.video-menu-btn').addEventListener('click', (e) => {
+          e.stopPropagation();
+          const ctx = c.dataset.videoCtx;
+          openVideoSheet(v, { removeFromPl: ctx === 'pl' ? state.vlib.playlists.find(p => p.id === V.openPl) : null, removeFromHistory: ctx === 'history' });
+        });
+      });
+      if (V.tab === 'library') {
+        viewContainer.querySelectorAll('[data-vpl-open]').forEach(b => b.addEventListener('click', () => { V.openPl = b.dataset.vplOpen; renderVideosView(); }));
+        viewContainer.querySelectorAll('[data-vlib-play]').forEach(b => b.addEventListener('click', () => { const list = b.dataset.vlibPlay === 'later' ? state.vlib.watchLater : state.vlib.history; state.videoQueue = list.slice(1).map(slimVideo); openVideo(list[0], list); renderVideoQueue(); }));
+        const back = document.getElementById('vplBack'); if (back) back.addEventListener('click', () => { V.openPl = null; renderVideosView(); });
+        const pa = document.getElementById('vplPlayAll'); if (pa) pa.addEventListener('click', () => { const pl = state.vlib.playlists.find(p => p.id === V.openPl); state.videoQueue = pl.videos.slice(1).map(slimVideo); openVideo(pl.videos[0], pl.videos); renderVideoQueue(); });
+        const del = document.getElementById('vplDelete'); if (del) del.addEventListener('click', () => { const pl = state.vlib.playlists.find(p => p.id === V.openPl); if (!confirm(`Delete playlist "${pl.name}"?`)) return; state.vlib.playlists = state.vlib.playlists.filter(p => p.id !== pl.id); V.openPl = null; saveVlib(); renderVideosView(); });
+        const hc = document.getElementById('vhistClear'); if (hc) hc.addEventListener('click', () => { if (!confirm('Clear watch history?')) return; state.vlib.history = []; saveVlib(); renderVideosView(); });
+        const mk = () => { const n = document.getElementById('vplLibName').value; if (n.trim()) createVideoPlaylist(n); };
+        const cb = document.getElementById('vplLibCreate'); if (cb) { cb.addEventListener('click', mk); document.getElementById('vplLibName').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); mk(); } }); }
+        return;
+      }
       const inp = document.getElementById('videoSearchInput');
       inp.addEventListener('keydown', e => {
         if (e.key !== 'Enter') return;
@@ -2932,13 +2972,154 @@
         V.chip = b.dataset.videoChip; V.query = '';
         loadVideos(currentVideoQuery());
       }));
-      viewContainer.querySelectorAll('.video-card').forEach(c => c.addEventListener('click', () => openVideo(V.items[parseInt(c.dataset.videoIdx, 10)], V.items)));
       const rb = document.getElementById('videoRetryBtn'); if (rb) rb.addEventListener('click', () => loadVideos(currentVideoQuery()));
       const mb = document.getElementById('videoMoreBtn'); if (mb) mb.addEventListener('click', () => loadVideos(currentVideoQuery(), true));
     }
 
     // YouTube's player needs a real web address (error 153 otherwise) — a file opened from Downloads has none
     const PAGE_HAS_WEB_ADDRESS = /^https?:$/.test(location.protocol);
+    // ---- Video library: Watch later, video playlists, history; and a play queue ----
+    const VLIB_KEY = 'dhunwave_unl_video_lib';
+    state.vlib = Object.assign({ watchLater: [], playlists: [], history: [] }, loadJSON(VLIB_KEY, {}));
+    state.videoQueue = [];
+    state.videos.tab = 'explore'; state.videos.openPl = null;
+    function saveVlib() { saveJSON(VLIB_KEY, state.vlib); }
+    const slimVideo = v => ({ videoId: v.videoId, title: v.title, channel: v.channel, duration: v.duration || 0, published: v.published || 0, views: v.views || 0, thumb: v.thumb });
+    const inWatchLater = v => state.vlib.watchLater.some(x => x.videoId === v.videoId);
+    function toggleWatchLater(v) {
+      if (inWatchLater(v)) { state.vlib.watchLater = state.vlib.watchLater.filter(x => x.videoId !== v.videoId); showToast('Removed from Watch later'); }
+      else { state.vlib.watchLater.unshift(slimVideo(v)); showToast('Saved to Watch later', 'success'); }
+      saveVlib(); refreshVideoViews();
+    }
+    function addVideoToPlaylist(plId, v) {
+      const pl = state.vlib.playlists.find(p => p.id === plId); if (!pl) return;
+      if (pl.videos.some(x => x.videoId === v.videoId)) { showToast(`Already in "${pl.name}"`); return; }
+      pl.videos.push(slimVideo(v)); saveVlib(); showToast(`Saved to "${pl.name}"`, 'success'); refreshVideoViews();
+    }
+    function createVideoPlaylist(name, v) {
+      name = (name || '').trim(); if (!name) return;
+      const pl = { id: 'vpl_' + Date.now().toString(36), name, videos: v ? [slimVideo(v)] : [] };
+      state.vlib.playlists.unshift(pl); saveVlib();
+      showToast(v ? `Saved to new playlist "${name}"` : `Created "${name}"`, 'success'); refreshVideoViews();
+    }
+    function queueVideo(v, next) {
+      state.videoQueue = state.videoQueue.filter(x => x.videoId !== v.videoId);
+      if (next) state.videoQueue.unshift(slimVideo(v)); else state.videoQueue.push(slimVideo(v));
+      if (document.getElementById('videoModal').classList.contains('hidden')) { const first = state.videoQueue.shift(); openVideo(first, [first]); showToast('Playing video'); }
+      else showToast(next ? 'Will play next' : 'Added to video queue', 'success');
+      renderVideoQueue();
+    }
+    async function shareVideo(v) {
+      const url = `https://www.youtube.com/watch?v=${v.videoId}`;
+      try { if (navigator.share) { await navigator.share({ title: v.title, url }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
+      try { await navigator.clipboard.writeText(url); showToast('Link copied', 'success'); }
+      catch { const t = document.createElement('textarea'); t.value = url; document.body.appendChild(t); t.select(); try { document.execCommand('copy'); showToast('Link copied', 'success'); } catch {} t.remove(); }
+    }
+    function refreshVideoViews() {
+      if (state.nav === 'videos') renderVideosView();
+      if (!document.getElementById('videoModal').classList.contains('hidden') && state.videos.current) { renderVideoModal(); }
+    }
+    function closeVideoSheet() { document.getElementById('videoSheet').classList.add('hidden'); }
+    function sheetRow(icon, label, action, extra = '') {
+      return `<button data-vs="${action}" class="w-full flex items-center gap-4 px-4 py-3 rounded-xl hover:bg-white/5 text-left text-sm text-slate-100 ${extra}"><span class="w-5 text-center text-base">${icon}</span><span>${label}</span></button>`;
+    }
+    function openVideoSheet(v, opts = {}) {
+      if (!v) return;
+      const panel = document.getElementById('videoSheetPanel');
+      const playing = !document.getElementById('videoModal').classList.contains('hidden');
+      panel.innerHTML = `
+        <div class="flex items-center gap-3 px-3 pt-2 pb-3 border-b border-white/5 mb-1">
+          <img src="${escHTML(v.thumb)}" onerror="this.onerror=null;this.src=DW_PH" class="w-20 rounded-lg object-cover shrink-0" style="aspect-ratio:16/9" />
+          <div class="min-w-0"><p class="text-sm font-semibold text-white line-clamp-2">${escHTML(v.title)}</p><p class="text-xs text-slate-400 truncate">${escHTML(v.channel)}</p></div>
+        </div>
+        ${opts.current ? '' : sheetRow('⏭', 'Play next', 'next') + sheetRow('☰', playing ? 'Add to queue' : 'Add to queue (starts playing)', 'queue')}
+        ${sheetRow('🕒', inWatchLater(v) ? 'Remove from Watch later' : 'Save to Watch later', 'later')}
+        ${sheetRow('＋', 'Save to playlist', 'playlist')}
+        ${opts.removeFromPl ? sheetRow('✕', `Remove from "${escHTML(opts.removeFromPl.name)}"`, 'rmpl', 'text-rose-300') : ''}
+        ${opts.removeFromHistory ? sheetRow('✕', 'Remove from watch history', 'rmhist', 'text-rose-300') : ''}
+        ${sheetRow('↗', 'Share', 'share')}
+        ${sheetRow('▶', 'Open in YouTube', 'yt')}`;
+      panel.querySelectorAll('[data-vs]').forEach(b => b.addEventListener('click', () => {
+        const a = b.dataset.vs;
+        if (a === 'playlist') { openVideoPlaylistPicker(v); return; }
+        closeVideoSheet();
+        if (a === 'next') queueVideo(v, true);
+        else if (a === 'queue') queueVideo(v, false);
+        else if (a === 'later') toggleWatchLater(v);
+        else if (a === 'share') shareVideo(v);
+        else if (a === 'yt') openYouTubeApp(v);
+        else if (a === 'rmpl') { const pl = opts.removeFromPl; pl.videos = pl.videos.filter(x => x.videoId !== v.videoId); saveVlib(); showToast(`Removed from "${pl.name}"`); refreshVideoViews(); }
+        else if (a === 'rmhist') { state.vlib.history = state.vlib.history.filter(x => x.videoId !== v.videoId); saveVlib(); refreshVideoViews(); }
+      }));
+      document.getElementById('videoSheet').classList.remove('hidden');
+    }
+    function openVideoPlaylistPicker(v) {
+      const panel = document.getElementById('videoSheetPanel');
+      panel.innerHTML = `
+        <p class="px-4 pt-3 pb-2 text-sm font-bold text-white">Save to playlist</p>
+        <div class="max-h-72 overflow-y-auto">
+          ${sheetRow('🕒', `Watch later ${inWatchLater(v) ? '✓' : ''}`, 'later')}
+          ${state.vlib.playlists.map(pl => `<button data-vpl="${pl.id}" class="w-full flex items-center gap-4 px-4 py-3 rounded-xl hover:bg-white/5 text-left text-sm text-slate-100"><span class="w-5 text-center">▤</span><span class="flex-1 truncate">${escHTML(pl.name)}</span><span class="text-xs text-slate-500">${pl.videos.some(x => x.videoId === v.videoId) ? '✓' : pl.videos.length}</span></button>`).join('')}
+        </div>
+        <div class="flex gap-2 px-3 pt-3">
+          <input id="vplNewName" maxlength="60" placeholder="New playlist name" class="flex-1 bg-obsidian border border-white/10 rounded-xl px-3 py-2 text-sm text-white outline-none focus:border-emeraldJoy" />
+          <button id="vplCreateBtn" class="px-4 py-2 rounded-xl bg-emeraldJoy text-slate-950 text-xs font-bold">Create</button>
+        </div>`;
+      panel.querySelector('[data-vs="later"]').addEventListener('click', () => { closeVideoSheet(); toggleWatchLater(v); });
+      panel.querySelectorAll('[data-vpl]').forEach(b => b.addEventListener('click', () => { closeVideoSheet(); addVideoToPlaylist(b.dataset.vpl, v); }));
+      const make = () => { const n = document.getElementById('vplNewName').value; if (!n.trim()) return; closeVideoSheet(); createVideoPlaylist(n, v); };
+      document.getElementById('vplCreateBtn').addEventListener('click', make);
+      document.getElementById('vplNewName').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); make(); } });
+      document.getElementById('videoSheet').classList.remove('hidden');
+    }
+    function renderVideoQueue() {
+      const box = document.getElementById('videoQueueBox');
+      if (!box) return;
+      if (!state.videoQueue.length) { box.innerHTML = ''; return; }
+      box.innerHTML = `<div class="flex items-center justify-between px-4 pt-3 pb-1"><p class="text-xs font-bold uppercase tracking-wide text-emeraldJoy">Queue · ${state.videoQueue.length}</p><button id="vqClear" class="text-[11px] text-slate-400 hover:text-white">Clear</button></div>
+        <div class="px-2 space-y-1">${state.videoQueue.map((x, i) => `<div class="flex items-center gap-3 p-2 rounded-xl hover:bg-white/5">
+          <div class="relative w-28 shrink-0 rounded-lg overflow-hidden bg-panel cursor-pointer" style="aspect-ratio:16/9" data-vq-play="${i}"><img src="${escHTML(x.thumb)}" onerror="this.onerror=null;this.src=DW_PH" class="w-full h-full object-cover" /></div>
+          <div class="min-w-0 flex-1 cursor-pointer" data-vq-play="${i}"><p class="text-xs font-semibold text-white line-clamp-2">${escHTML(x.title)}</p><p class="text-[11px] text-slate-400 truncate">${escHTML(x.channel)}</p></div>
+          <button data-vq-rm="${i}" class="p-2 text-slate-400 hover:text-rose-400" title="Remove">✕</button></div>`).join('')}</div>`;
+      document.getElementById('vqClear').addEventListener('click', () => { state.videoQueue = []; renderVideoQueue(); });
+      box.querySelectorAll('[data-vq-rm]').forEach(b => b.addEventListener('click', () => { state.videoQueue.splice(+b.dataset.vqRm, 1); renderVideoQueue(); }));
+      box.querySelectorAll('[data-vq-play]').forEach(b => b.addEventListener('click', () => { const [x] = state.videoQueue.splice(+b.dataset.vqPlay, 1); playVideo(x); renderVideoQueue(); }));
+    }
+    function playNextQueuedVideo() {
+      if (!state.videoQueue.length) return false;
+      playVideo(state.videoQueue.shift()); renderVideoQueue(); return true;
+    }
+    function videoListCardsHTML(list, ctx) {
+      if (!list.length) return `<p class="text-sm text-slate-400 py-6 text-center">${ctx === 'later' ? 'Videos you save to Watch later appear here.' : ctx === 'history' ? 'Videos you watch appear here.' : 'This playlist is empty. Use ⋮ › Save to playlist on any video.'}</p>`;
+      return `<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-4 gap-y-3">${list.map((v, i) => videoCardHTML(v, i, ctx)).join('')}</div>`;
+    }
+    function renderVideoLibraryHTML() {
+      const L = state.vlib, V = state.videos;
+      if (V.openPl) {
+        const pl = L.playlists.find(p => p.id === V.openPl);
+        if (!pl) { V.openPl = null; return renderVideoLibraryHTML(); }
+        return `<div class="space-y-3">
+          <div class="flex items-center gap-2"><button id="vplBack" class="p-2 rounded-xl bg-white/5 text-slate-200">‹</button><h3 class="text-lg font-bold text-white flex-1 truncate">${escHTML(pl.name)}</h3>
+            ${pl.videos.length ? `<button id="vplPlayAll" class="px-4 py-2 rounded-full bg-emeraldJoy text-slate-950 text-xs font-bold">Play all</button>` : ''}
+            <button id="vplDelete" class="px-3 py-2 rounded-full bg-rose-500/15 text-rose-300 text-xs font-bold">Delete</button></div>
+          ${videoListCardsHTML(pl.videos, 'pl')}</div>`;
+      }
+      const row = (title, list, id, ctx) => `<div class="space-y-2"><div class="flex items-center justify-between"><h3 class="text-base font-bold text-white">${title} <span class="text-slate-500 font-medium text-sm">${list.length}</span></h3>
+          ${list.length ? `<div class="flex gap-2"><button data-vlib-play="${id}" class="px-3 py-1.5 rounded-full bg-white/10 text-slate-200 text-xs font-bold">Play all</button>${id === 'history' ? `<button id="vhistClear" class="px-3 py-1.5 rounded-full bg-rose-500/15 text-rose-300 text-xs font-bold">Clear</button>` : ''}</div>` : ''}</div>
+        ${videoListCardsHTML(list.slice(0, ctx === 'history' ? 12 : 60), ctx)}</div>`;
+      return `<div class="space-y-6">
+        ${row('Watch later', L.watchLater, 'later', 'later')}
+        <div class="space-y-2">
+          <h3 class="text-base font-bold text-white">Playlists <span class="text-slate-500 font-medium text-sm">${L.playlists.length}</span></h3>
+          <div class="flex gap-2"><input id="vplLibName" maxlength="60" placeholder="New playlist name" class="flex-1 bg-panel border border-white/10 rounded-xl px-3 py-2 text-sm text-white outline-none focus:border-emeraldJoy" /><button id="vplLibCreate" class="px-4 py-2 rounded-xl bg-emeraldJoy text-slate-950 text-xs font-bold">Create</button></div>
+          <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">${L.playlists.map(pl => `<button data-vpl-open="${pl.id}" class="text-left rounded-xl bg-white/5 hover:bg-white/10 overflow-hidden">
+            <div class="relative w-full bg-panel" style="aspect-ratio:16/9">${pl.videos[0] ? `<img src="${escHTML(pl.videos[0].thumb)}" onerror="this.onerror=null;this.src=DW_PH" class="w-full h-full object-cover" />` : ''}<span class="absolute bottom-1 right-1 px-1.5 rounded bg-black/80 text-[10px] text-white">${pl.videos.length} videos</span></div>
+            <p class="px-2.5 py-2 text-xs font-semibold text-white truncate">${escHTML(pl.name)}</p></button>`).join('')}</div>
+        </div>
+        ${row('Watch history', L.history, 'history', 'history')}
+      </div>`;
+    }
+
     let videoPlayer = null, videoPlayerReady = false, videoPendingId = null, videoList = [];
     function openYouTubeApp(v) {
       const url = `https://www.youtube.com/watch?v=${encodeURIComponent(v.videoId)}`;
@@ -2951,13 +3132,20 @@
       document.getElementById('videoMeta').textContent = videoMeta(v);
       const more = videoList.filter(x => x.videoId !== v.videoId).slice(0, 20);
       const box = document.getElementById('videoMoreList');
+      document.getElementById('videoSaveBtn').textContent = inWatchLater(v) ? 'Saved ✓' : 'Save';
+      renderVideoQueue();
       box.innerHTML = more.map(x => `<div class="flex gap-3 p-2 rounded-xl hover:bg-white/5 cursor-pointer" data-more-vid="${escHTML(x.videoId)}">
           <div class="relative w-40 shrink-0 rounded-lg overflow-hidden bg-panel" style="aspect-ratio:16/9">
             <img src="${escHTML(x.thumb)}" loading="lazy" onerror="this.onerror=null;this.src=DW_PH" class="w-full h-full object-cover" />
             ${x.duration ? `<span class="absolute bottom-1 right-1 px-1 rounded bg-black/80 text-[10px] font-semibold text-white">${formatTime(x.duration)}</span>` : ''}
           </div>
-          <div class="min-w-0 py-0.5"><p class="text-xs font-semibold text-white leading-snug line-clamp-2">${escHTML(x.title)}</p><p class="text-[11px] text-slate-400 mt-1 truncate">${escHTML(videoMeta(x))}</p></div>
+          <div class="min-w-0 py-0.5 flex-1"><p class="text-xs font-semibold text-white leading-snug line-clamp-2">${escHTML(x.title)}</p><p class="text-[11px] text-slate-400 mt-1 truncate">${escHTML(videoMeta(x))}</p></div>
+          <button class="more-menu-btn shrink-0 self-start p-1.5 rounded-full text-slate-300 hover:bg-white/10" title="More options"><svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></button>
         </div>`).join('');
+      box.querySelectorAll('.more-menu-btn').forEach(b => b.addEventListener('click', (e) => {
+        e.stopPropagation();
+        openVideoSheet(videoList.find(x => x.videoId === b.closest('[data-more-vid]').dataset.moreVid));
+      }));
       box.querySelectorAll('[data-more-vid]').forEach(el => el.addEventListener('click', () => {
         playVideo(videoList.find(x => x.videoId === el.dataset.moreVid));
         document.querySelector('#videoModal .overflow-y-auto').scrollTop = 0;
@@ -2966,6 +3154,8 @@
     function playVideo(v) {
       if (!v) return;
       state.videos.current = v;
+      state.vlib.history = [slimVideo(v), ...state.vlib.history.filter(x => x.videoId !== v.videoId)].slice(0, 100);
+      saveVlib();
       document.getElementById('videoBlocked').classList.add('hidden');
       renderVideoModal();
       if (videoPlayer && videoPlayerReady) { videoPlayer.loadVideoById(v.videoId); return; }
@@ -2979,7 +3169,7 @@
           playerVars: { autoplay: 1, controls: 1, rel: 0, playsinline: 1, modestbranding: 1, origin: window.location.origin, widget_referrer: window.location.href },
           events: {
             onReady: (e) => { videoPlayerReady = true; if (videoPendingId && videoPendingId !== state.videos.current?.videoId) e.target.loadVideoById(state.videos.current.videoId); else e.target.playVideo(); videoPendingId = null; },
-            onStateChange: (e) => { if (e.data === YT.PlayerState.PLAYING) pauseMusicForVideo(); updateVideoMiniPlay(); },
+            onStateChange: (e) => { if (e.data === YT.PlayerState.PLAYING) pauseMusicForVideo(); if (e.data === YT.PlayerState.ENDED) playNextQueuedVideo(); updateVideoMiniPlay(); },
             onError: (e) => {
               const blocked = e.data === 101 || e.data === 150;
               document.getElementById('videoBlockedMsg').textContent = !PAGE_HAS_WEB_ADDRESS
@@ -3554,6 +3744,10 @@
         if (videoIsPlaying()) videoPlayer.pauseVideo(); else videoPlayer.playVideo();
         setTimeout(updateVideoMiniPlay, 150);
       });
+      document.getElementById('videoMenuBtn').addEventListener('click', () => openVideoSheet(state.videos.current, { current: true }));
+      document.getElementById('videoSaveBtn').addEventListener('click', () => { if (state.videos.current) openVideoPlaylistPicker(state.videos.current); });
+      document.getElementById('videoShareBtn').addEventListener('click', () => { if (state.videos.current) shareVideo(state.videos.current); });
+      document.getElementById('videoSheet').addEventListener('click', (e) => { if (e.target.id === 'videoSheet') closeVideoSheet(); });
       ['videoOpenYtBtn', 'videoOpenYtBtn2'].forEach(id => document.getElementById(id).addEventListener('click', () => { if (state.videos.current) openYouTubeApp(state.videos.current); }));
       bindUpNextSwipe();
       document.getElementById('closeNowPlayingBtn').addEventListener('click', () => setUpNextSheet(false));
@@ -3838,7 +4032,9 @@
       function isShown(id) { var el = document.getElementById(id); return el && !el.classList.contains('hidden'); }
       function hideModal(id) { var el = document.getElementById(id); el.classList.add('hidden'); el.classList.remove('flex'); }
       window.dhunwaveHandleBack = function () {
+        if (!document.getElementById('videoSheet').classList.contains('hidden')) { closeVideoSheet(); return true; }
         if (!document.getElementById('videoModal').classList.contains('hidden') && !videoIsMini()) { minimizeVideo(); return true; }
+        if (state.nav === 'videos' && state.videos.openPl) { state.videos.openPl = null; renderView(); return true; }
         for (var id of ['eqModal', 'sleepModal', 'playlistModal']) { if (isShown(id)) { hideModal(id); return true; } }
         var q = document.getElementById('queueDrawer');
         if (!q.classList.contains('translate-x-full')) { q.classList.add('translate-x-full'); return true; }
