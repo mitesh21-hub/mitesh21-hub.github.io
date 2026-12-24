@@ -205,7 +205,7 @@ const pick = a => a[rint(a.length)];
 const ease = t => t < .5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2;
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const $ = id => document.getElementById(id);
-const VERSION = '5.1';
+const VERSION = '5.2';
 
 /* The courtyard's colours. */
 const K = {
@@ -1231,48 +1231,71 @@ const LudoArt = (() => {
    This file only carries messages and keeps the line open. What the messages mean is in duel.js. */
 const Net = (() => {
   const CH = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', PRE = 'aangan1-', now = () => performance.now();
-  let peer = null, line = null, role = null, code = '', state = 'off', rtt = 160, beat = 0, heard = 0, tries = 0, retry = 0, first = 0, gone = false, seen = [];
-  let hear = null, late = []; const on = { state: null, get msg() { return hear; }, set msg(fn) { hear = fn; while (hear && late.length) hear(late.shift()); } }, them = { name: 'Your friend', away: false, who: null }, me = { get name() { const n = clean(Club.name); return n === 'You' ? '' : n; } };
+  let peer = null, line = null, role = null, code = '', state = 'off', rtt = 160, beat = 0, heard = 0, tries = 0, retry = 0, first = 0, gone = false, seen = [], beatAt = 0, slept = 0, trying = null, hint = '', since = 0, calm = 0, kin = '', lines = 0; const gid = Math.random().toString(36).slice(2, 12);
+  let hear = null, late = []; const on = { state: null, get msg() { return hear; }, set msg(fn) { hear = fn; while (hear && late.length) hear(late.shift()); } }, them = { name: 'Your friend', away: false, who: null }, me = { at: 'menu', get name() { const n = clean(Club.name); return n === 'You' ? '' : n; } };
   function clean(s) { return String(s || '').replace(/[\u0000-\u001f<>{}\\]/g, '').replace(/\s+/g, ' ').trim().slice(0, 10); }
   /* numbers go out with three decimals: plenty for the picture, and a third of the size */
   const lean = (k, v) => typeof v === 'number' && !Number.isInteger(v) ? Math.round(v * 1000) / 1000 : v;
-  const set = (s, why) => { state = s; if (on.state) on.state(s, why || ''); };
+  const set = (s, why) => { state = s; if (window.Phone && typeof Phone.keep === 'function') Phone.keep(s !== 'off' && s !== 'left'); if (on.state) on.state(s, why || ''); };
+  /* still trying, but there is something to say about it: the state stays as it is */
+  const tell = why => { if (hint === why) return; hint = why; if (on.state) on.state(state, why); };
   function send(t, d = {}) { if (!line || !line.ok) return false; try { line.send(JSON.stringify({ ...d, t }, lean)); return true; } catch (e) { return false; } }
   /* A line is anything with send and close: a PeerJS connection here, a pretend one in the tests */
   function take(l) {
-    if (line && line !== l) { const old = line; line = null; try { old.close(); } catch (e) { } } line = l; l.ok = true; heard = now(); tries = 0; clearTimeout(retry); clearTimeout(first); clearInterval(beat); beat = setInterval(pulse, 1000); seen = []; send('hi', { name: me.name, who: Club.me(), v: VERSION, role }); pulse();
+    if (line && line !== l) { const old = line; line = null; try { old.close(); } catch (e) { } } line = l; l.ok = true; heard = beatAt = now(); tries = 0; hint = ''; if (!lines++) calm = heard + 30000; trying = null; clearTimeout(retry); clearTimeout(first); clearInterval(beat); beat = setInterval(pulse, 1000); seen = []; send('hi', { name: me.name, who: Club.me(), v: VERSION, role, at: me.at }); pulse();
     const was = state; set('on', was === 'lost' ? 'back' : 'new');
   }
-  function pulse() { if (!line) return; send('ping', { at: Math.round(now()) }); if (now() - heard > 7000) drop(line); }
+  /* A phone that was asleep, or busy loading, has not lost its friend: it listens again before it gives up. While the friend is out of the app there is more patience */
+  function pulse() { if (!line) return; const t = now(); if (t - beatAt > 2600) heard = Math.max(heard, t - 1000); beatAt = t; send('ping', { at: Math.round(t) }); if (t - heard > (them.away ? 45000 : t < calm ? 25000 : 11000)) drop(line); }
   function got(l, raw) {
     if (l !== line) return; heard = now(); let m; try { m = typeof raw === 'string' ? JSON.parse(raw) : raw; } catch (e) { return; } if (!m || typeof m !== 'object' || typeof m.t !== 'string') return;
     if (m.t === 'ping') return void send('pong', { at: m.at }); if (m.t === 'pong') { const q = now() - m.at; if (q >= 0 && q < 5000) { seen.push(q); if (seen.length > 8) seen.shift(); rtt = [...seen].sort((a, b) => a - b)[seen.length >> 1]; } return; }
-    if (m.t === 'hi') { them.name = clean(m.name) || 'Your friend'; them.v = String(m.v || ''); them.who = Club.known(m.who); } if (m.t === 'away') them.away = !!m.on; if (m.t === 'bye') { gone = true; end(); return set('left'); } if (m.t === 'full') { gone = true; end(); return set('off', 'full'); }
+    if (m.t === 'hi') { them.name = clean(m.name) || 'Your friend'; them.v = String(m.v || ''); them.at = m.at === 'match' ? 'match' : 'menu'; them.who = Club.known(m.who); } if (m.t === 'away') them.away = !!m.on; if (m.t === 'bye') { gone = true; end(); return set('left'); } if (m.t === 'full') { gone = true; end(); return set('off', 'full'); }
     if (hear) hear(m); else if (late.length < 60) late.push(m);
   }
-  function drop(l) { if (l !== line) return; line = null; l.ok = false; clearInterval(beat); try { l.close(); } catch (e) { } if (gone || state === 'off') return; set('lost'); tries = 0; if (role === 'guest') again(); }
-  /* The phone that joined does the calling back; the one that gave the code keeps its place open */
-  function again() { clearTimeout(retry); if (gone || line || role !== 'guest') return; if (++tries > 60) return; call(); retry = setTimeout(again, 3000); }
+  function drop(l) { if (l !== line) { if (l === trying) { trying = null; if (state === 'joining' || state === 'lost') { tell('link'); clearTimeout(retry); retry = setTimeout(again, 1500); } } return; } line = null; l.ok = false; clearInterval(beat); try { l.close(); } catch (e) { } if (gone || state === 'off') return; hint = ''; set('lost'); tries = 0; if (role === 'guest') again(); }
+  /* The phone that joined does the calling, and goes on until it gets through or its owner has had enough; the one that gave the code keeps its place open */
+  function again() { clearTimeout(retry); if (gone || line || role !== 'guest' || state === 'off') return; tries++; if (!peer || peer.destroyed) boot(null, call); else if (peer.disconnected) try { peer.reconnect(); } catch (e) { } else call(); retry = setTimeout(again, state === 'lost' ? 7000 : 11000); }
   function wire(cn) {
-    const l = { send: s => cn.send(s), close: () => cn.close(), ok: false }; cn.on('open', () => { if (role === 'host' && line && line.ok && state === 'on') { try { cn.send(JSON.stringify({ t: 'full' })); } catch (e) { } return void setTimeout(() => cn.close(), 400); } take(l); });
+    const l = { send: s => cn.send(s), close: () => cn.close(), ok: false }, who = cn.metadata && cn.metadata.g || cn.peer;
+    cn.on('open', () => {
+      if (role === 'host') { if (line && line.ok && state === 'on' && kin !== who) { try { cn.send(JSON.stringify({ t: 'full' })); } catch (e) { } return void setTimeout(() => cn.close(), 400); } kin = who; }
+      else if (l !== trying || line) return void cn.close(); take(l);
+    });
     cn.on('data', d => got(l, d)); cn.on('close', () => drop(l)); cn.on('error', () => drop(l)); return l;
   }
-  const opts = () => Object.assign({ debug: 0 }, window.PEER_OPTS || {});
-  const WHY = { 'peer-unavailable': 'nocode', 'browser-incompatible': 'old', 'ssl-unavailable': 'old' };
+  const ICE = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }, { urls: ['turn:eu-0.turn.peerjs.com:3478', 'turn:us-0.turn.peerjs.com:3478'], username: 'peerjs', credential: 'peerjsp' }];
+  const opts = () => Object.assign({ debug: 0, config: { iceServers: ICE, sdpSemantics: 'unified-plan' } }, window.PEER_OPTS || {});
+  const back = (p, ms) => setTimeout(() => { if (p === peer && !gone && !p.destroyed && p.disconnected) try { p.reconnect(); } catch (e) { } }, ms);
   function boot(id, ready) {
-    if (!window.Peer) return set('off', 'net'); const p = peer = id ? new Peer(id, opts()) : new Peer(PRE + 'g' + Math.random().toString(36).slice(2, 12), opts());
-    p.on('open', () => { if (p === peer) ready(p); }); p.on('disconnected', () => { if (p === peer && !gone && !p.destroyed) setTimeout(() => { if (p === peer && !p.destroyed && p.disconnected) try { p.reconnect(); } catch (e) { } }, 1500); });
-    p.on('error', e => { if (p !== peer) return; const t = e && e.type; if (t === 'unavailable-id' && role === 'host') { if (state === 'opening') return host(); return; } if (state === 'on' || state === 'lost') { if (state === 'lost' && p.destroyed && role === 'guest') boot(null, () => call()); return; } fail(WHY[t] || 'net'); });
+    if (!window.Peer) return fail('old'); const p = peer = new Peer(id || PRE + 'g' + Math.random().toString(36).slice(2, 12), opts()); if (id) p.on('connection', wire);
+    p.on('open', () => { if (p !== peer) return; if (hint === 'net') { hint = ''; if (state === 'waiting') set('waiting'); } ready(p); });
+    p.on('disconnected', () => { if (p === peer) back(p, 1500); });
+    p.on('error', e => {
+      if (p !== peer || gone) return; const t = e && e.type; if (t === 'browser-incompatible' || t === 'ssl-unavailable') return state === 'opening' || state === 'joining' ? fail('old') : undefined;
+      if (t === 'peer-unavailable') { trying = null; if (state === 'joining') tell('nocode'); if (state === 'joining' || state === 'lost') { clearTimeout(retry); retry = setTimeout(again, 3000); } return; }
+      if (t === 'webrtc') return; if (state === 'on') return;
+      /* the internet came and went, or the service still thinks the old line is open: keep the same code and try again */
+      if (t === 'unavailable-id' && state === 'opening') return void host(); tell('net'); setTimeout(() => { if (p === peer && p.destroyed && !gone && state !== 'off') boot(id, ready); }, 2500);
+    });
   }
   const fail = why => { end(); set('off', why); };
-  function host() { end(); gone = false; late = []; role = 'host'; code = Array.from({ length: 5 }, () => CH[rint(CH.length)]).join(''); set('opening'); first = setTimeout(() => { if (state === 'opening') fail('net'); }, 20000); boot(PRE + code.toLowerCase(), p => { clearTimeout(first); if (state === 'opening') set('waiting'); }); if (peer) peer.on('connection', wire); }
-  const call = () => { if (peer && !peer.destroyed && !peer.disconnected) wire(peer.connect(PRE + code.toLowerCase(), { reliable: true, serialization: 'raw' })); };
-  function join(c) { c = tidy(c); if (c.length !== 5) return set('off', 'short'); end(); gone = false; late = []; role = 'guest'; code = c; set('joining'); first = setTimeout(() => { if (state === 'joining') fail('slow'); }, 25000); boot(null, call); }
+  function host() { end(); gone = false; late = []; kin = hint = ''; lines = 0; since = now(); me.at = 'menu'; role = 'host'; code = Array.from({ length: 5 }, () => CH[rint(CH.length)]).join(''); set('opening'); first = setTimeout(() => { if (state === 'opening') fail('net'); }, 25000); boot(PRE + code.toLowerCase(), () => { clearTimeout(first); if (state === 'opening') set('waiting'); }); }
+  const call = () => { if (role !== 'guest' || line || !peer || peer.destroyed || peer.disconnected || !peer.open) return; if (trying) { const l = trying; trying = null; try { l.close(); } catch (e) { } } trying = wire(peer.connect(PRE + code.toLowerCase(), { reliable: true, serialization: 'raw', metadata: { g: gid } })); };
+  function join(c) {
+    c = tidy(c); if (c.length !== 5) return set('off', 'short'); end(); gone = false; late = []; kin = hint = ''; tries = lines = 0; since = now(); me.at = 'menu'; role = 'guest'; code = c; set('joining');
+    /* what to say while it tries, and when to stop */
+    const look = () => { if (state !== 'joining') return; const s = now() - since; if (s > 75000) return fail(hint === 'nocode' || hint === 'link' || hint === 'net' ? hint : 'slow'); if (s > 9000 && !hint) tell('wait'); if (s > 28000 && hint === 'wait') tell('long'); first = setTimeout(look, 1000); }; first = setTimeout(look, 1000);
+    boot(null, () => { clearTimeout(retry); retry = 0; again(); });
+  }
+  /* The app was put away and brought back: the line to the service may be dead without knowing it, so it is made afresh */
+  function woke() { const s = slept ? now() - slept : 0; slept = 0; beatAt = heard = now(); send('away', { on: false }); if (s < 4000 || state === 'off' || !peer) return; const p = peer; if (p.destroyed) return; if (state === 'waiting' || state === 'joining' || state === 'lost') { if (!p.disconnected) try { p.disconnect(); } catch (e) { } back(p, 60); } }
   const tidy = c => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
-  function end() { clearInterval(beat); clearTimeout(retry); clearTimeout(first); const l = line, p = peer; line = peer = null; if (l) { l.ok = false; setTimeout(() => { try { l.close(); } catch (e) { } }, 250); } if (p) setTimeout(() => { try { p.destroy(); } catch (e) { } }, 400); }
-  function leave() { if (state === 'off') return; send('bye'); gone = true; end(); state = 'off'; them.away = false; on.msg = on.state = null; late = []; }
-  document.addEventListener('visibilitychange', () => send('away', { on: document.hidden }));
-  return { on, send, host, join, leave, tidy, them, me, clean, drop: () => line && drop(line), get role() { return role; }, get code() { return code; }, get state() { return state; }, get lag() { return clamp(rtt / 2000, .01, .6); }, get live() { return state === 'on'; }, get inPage() { return !!window.claude; }, test: { take, got, set role(v) { role = v; gone = false; }, set state(v) { state = v; } } };
+  function end() { clearInterval(beat); clearTimeout(retry); clearTimeout(first); const l = line, p = peer; line = peer = trying = null; if (l) { l.ok = false; setTimeout(() => { try { l.close(); } catch (e) { } }, 250); } if (p) setTimeout(() => { try { p.destroy(); } catch (e) { } }, 400); }
+  function leave() { if (state === 'off') return; send('bye'); gone = true; end(); state = 'off'; if (window.Phone && typeof Phone.keep === 'function') Phone.keep(false); them.away = false; on.msg = on.state = null; late = []; }
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { slept = now(); send('away', { on: true }); } else woke(); });
+  window.addEventListener('online', () => { if (state !== 'off' && state !== 'on' && peer && !peer.destroyed && peer.disconnected) back(peer, 50); });
+  return { on, send, woke, patient(ms) { calm = now() + ms; }, get lines() { return lines; }, get hint() { return hint; }, host, join, leave, tidy, them, me, clean, drop: () => line && drop(line), get role() { return role; }, get code() { return code; }, get state() { return state; }, get lag() { return clamp(rtt / 2000, .01, .6); }, get live() { return state === 'on'; }, get inPage() { return !!window.claude; }, test: { take, got, set role(v) { role = v; gone = false; }, set state(v) { state = v; } } };
 })();
 </script>
 <script>
@@ -1280,8 +1303,9 @@ const Net = (() => {
 /* A game between two phones. The one that gives the code is seat 0 and picks the game; the one that joins is seat 1.
    Every move goes into one numbered list that both phones keep. After a lost line each says how long its list is, and the other sends what is missing. */
 const Duel = (() => {
-  const WHY = { net: 'The internet could not be reached. Check it and try again.', nocode: 'No game is open with that code. Check it with your friend.', slow: 'No answer from your friend\'s phone. Ask them to keep the code on their screen, then try again.', old: 'This browser can\'t connect two phones. Try the app or Chrome.', full: 'That game already has two players.', short: 'The code is five letters and numbers.', ver: 'Your friend has a different version of Aangan Games. You both need the same one.', page: 'This page can\'t connect two phones. Use the Aangan Games app, or the web version opened from its own address.' };
-  let live = false, id = '', opts = null, round = 0, first = 0, log = [], queue = [], waiter = null, ui = null, poke = null, over = false, mine = false, theirs = false, lostAt = 0, watch = 0, gone = false, onSide = null;
+  const SAY = { net: 'The internet dropped for a moment. Trying again...', nocode: 'No game has that code yet. Check the code, and ask your friend to keep it open on their screen. Still looking...', link: 'Found your friend, but the phones can\'t reach each other yet. Trying again... It helps if one of you is on Wi-Fi.', wait: 'Still looking. Ask your friend to open Aangan Games on the screen with the code.', long: 'Still trying. If your friend can see the code on their screen, it may help if one of you moves to Wi-Fi.' };
+  const WHY = { link: 'The two phones couldn\'t reach each other. Try again with one of you on Wi-Fi, or on the other\'s hotspot.',  net: 'The internet could not be reached. Check it and try again.', nocode: 'No game is open with that code. Check it with your friend.', slow: 'No answer from your friend\'s phone. Ask them to keep the code on their screen, then try again.', old: 'This browser can\'t connect two phones. Try the app or Chrome.', full: 'That game already has two players.', short: 'The code is five letters and numbers.', ver: 'Your friend has a different version of Aangan Games. You both need the same one.', page: 'This page can\'t connect two phones. Use the Aangan Games app, or the web version opened from its own address.' };
+  let live = false, id = '', opts = null, round = 0, first = 0, log = [], queue = [], waiter = null, ui = null, poke = null, over = false, mine = false, theirs = false, lostAt = 0, watch = 0, told = false, gone = false, onSide = null;
   const seat = () => Net.role === 'host' ? 0 : 1, name = () => Net.them.name;
 
   /* ---- before the game ---- */
@@ -1290,11 +1314,11 @@ const Duel = (() => {
   function join(code, u) { if (Net.tidy(code).length !== 5) return u.fail(WHY.short); if (!open(u)) return; Net.join(code); }
   function state(s, why) {
     if (!live) {
-      if (!ui) return; if (s === 'waiting') ui.code(Net.code); else if (s === 'opening') ui.msg('Getting a code...'); else if (s === 'joining') ui.msg('Looking for your friend...'); else if (s === 'on') ui.msg('Found them. Starting the game...');
-      else if (s === 'off') { const u = ui; ui = null; u.fail(WHY[why] || WHY.net); } else if (s === 'left' || s === 'lost') { const u = ui, was = Net.role; if (was === 'host') { Net.host(); u.msg('Your friend left before the game began. Here is a new code.'); } else { ui = null; Net.leave(); u.fail('Your friend has closed the game.'); } } return;
+      if (!ui) return; if (s === 'waiting') { if (why && SAY[why]) ui.msg(SAY[why]); else ui.code(Net.code); } else if (s === 'opening') ui.msg(SAY[why] || 'Getting a code...'); else if (s === 'joining') { ui.msg(SAY[why] || 'Looking for your friend...'); if (why === 'nocode' && ui.retype) ui.retype(); } else if (s === 'lost') ui.msg(`Lost touch with ${name()}. Trying again...`); else if (s === 'on') ui.msg('Found them. Starting the game...');
+      else if (s === 'off') { const u = ui; ui = null; u.fail(WHY[why] || WHY.net); } else if (s === 'left') { const u = ui, was = Net.role; if (was === 'host') { Net.host(); u.msg('Your friend left before the game began. Here is a new code.'); } else { ui = null; Net.leave(); u.fail('Your friend has closed the game.'); } } return;
     }
-    if (s === 'lost') { lostAt = performance.now(); clearInterval(watch); watch = setInterval(() => { if (Net.live) clearInterval(watch); else if (performance.now() - lostAt > 150000) { clearInterval(watch); left(true); } }, 1000); }
-    else if (s === 'on') { clearInterval(watch); lostAt = 0; have(); if (mine) Net.send('again', { g: round }); } else if (s === 'left' || s === 'off') left(false);
+    if (s === 'lost') { lostAt = performance.now(); clearInterval(watch); watch = setInterval(() => { if (Net.live) clearInterval(watch); else if (!told && performance.now() - lostAt > 15000) { told = true; shell.still(); } else if (performance.now() - lostAt > 180000) { clearInterval(watch); left(true); } }, 1000); }
+    else if (s === 'on') { clearInterval(watch); lostAt = 0; if (told) { told = false; shell.found(); } have(); if (mine) Net.send('again', { g: round }); } else if (s === 'left' || s === 'off') left(false);
     tell();
   }
   function left(cut) { if (gone) return; gone = true; clearInterval(watch); if (cut) Net.leave(); tell(); shell.gone(cut); }
@@ -1303,7 +1327,7 @@ const Duel = (() => {
 
   /* ---- messages ---- */
   function hear(m) {
-    if (m.t === 'hi') { if (Net.them.v !== VERSION) { Net.send('old'); if (!live && ui) { const u = ui; ui = null; u.fail(WHY.ver); setTimeout(() => Net.leave(), 300); } return; } if (Net.role === 'host' && !live) { round = 1; go(); begin(); } tell(); return; }
+    if (m.t === 'hi') { if (Net.them.v !== VERSION) { Net.send('old'); if (!live && ui) { const u = ui; ui = null; u.fail(WHY.ver); setTimeout(() => Net.leave(), 300); } return; } if (Net.role === 'host') { if (!live) { round = 1; go(); begin(); } else if (Net.them.at === 'menu' && !gone) { go(); log.forEach((e, n) => Net.send('ev', { g: round, n, e })); } } tell(); return; }
     if (m.t === 'old') { if (!live && ui) { const u = ui; ui = null; Net.leave(); u.fail(WHY.ver); } return; }
     if (m.t === 'go') { if (Net.role !== 'guest' || !Number.isInteger(m.g) || m.g <= round && live) return; const d = G.get(m.id); if (!d) return; id = m.id; opts = tidy(d, m.o); first = m.first ? 1 : 0; round = m.g; begin(); return; }
     if (m.t === 'away') return tell(); if (!live) return;
@@ -1317,7 +1341,7 @@ const Duel = (() => {
   function feed() { if (waiter && queue.length) { const w = waiter; waiter = null; w(queue.shift()); } else if (poke && queue.length) poke(); }
 
   /* ---- the game ---- */
-  function begin() { live = true; gone = over = mine = theirs = false; log = []; queue = []; waiter = poke = onSide = null; ui = null; shell.duel(id, { ...opts, who: 'net', n: 2, seat: seat(), first }); tell(); }
+  function begin() { Net.me.at = 'match'; Net.patient(45000); told = false; live = true; gone = over = mine = theirs = false; log = []; queue = []; waiter = poke = onSide = null; ui = null; shell.duel(id, { ...opts, who: 'net', n: 2, seat: seat(), first }); tell(); have(); }
   function send(e) { log.push(e); Net.send('ev', { g: round, n: log.length - 1, e }); }
   const next = () => new Promise(r => { waiter = r; feed(); }), take = () => queue.shift();
   function ended() { over = true; tell(); }
@@ -7144,7 +7168,7 @@ const MENU_TXT='Create a game and send the code to your friend, or type in their
 const UI={code(c){$('onCodeShow').textContent=c;$('onShare').disabled=$('onCopy').disabled=false;onMsg('Send this code to your friend. You can switch to WhatsApp to share it, then come back. The game starts when they join.');},msg:onMsg,fail(t){onMsg(t);onScreen(false);}};
 function openOnline(){$('start').classList.remove('show');$('online').classList.add('show');onScreen(false);onMsg(MENU_TXT);}
 function showEnd(){const n=mode==='net';$('rematch').hidden=!n||Duel.gone;$('rematch').disabled=false;$('again').textContent=n?'Leave':'New battle';$('again').className=n?'':'pri';$('end').classList.add('show');}
-function start(c){pend=null;if(!ready){pend=c;return;}clearFx();tweens.length=0;camSaved=null;camOrbit=false;hsT=slowT=0;['online','promo'].forEach(i=>$(i).classList.remove('show'));mine=c;newGame('net');cam.tx=0;cam.tz=.25;cam.th=c==='w'?0:Math.PI;toast('You command the '+(c==='w'?'White':'Black')+' army');Duel.poke=pump;}
+function start(c){pend=null;if(!ready){pend=c;onMsg('Found them. Getting the board ready…');return;}clearFx();tweens.length=0;camSaved=null;camOrbit=false;hsT=slowT=0;['online','promo'].forEach(i=>$(i).classList.remove('show'));mine=c;newGame('net');cam.tx=0;cam.tz=.25;cam.th=c==='w'?0:Math.PI;toast('You command the '+(c==='w'?'White':'Black')+' army');Duel.poke=pump;}
 function netOut(){Duel.leave();mode='ai';hist=[];over=false;busy=true;tweens.length=0;camSaved=null;camOrbit=false;st=initState();cap={w:[],b:[]};last=null;rebuild();cam.tx=0;cam.tz=.25;cam.r=defR();door();['end','online','promo'].forEach(i=>$(i).classList.remove('show'));$('start').classList.add('show');}
 function playMine(m){if(mode==='net')Duel.send({f:m.from,t:m.to,p:m.promo||0});doMove(m);}
 function askPromo(m){$('promo').classList.add('show');for(const b of $('promo').querySelectorAll('button'))b.onclick=()=>{$('promo').classList.remove('show');if(busy||over||sel!==m.from)return;playMine(Object.assign({},m,{promo:b.dataset.p}));};}
@@ -7464,12 +7488,12 @@ const shell = (() => {
   function hostSheet(d, o) {
     const big = line('bigcode', '\u00b7\u00b7\u00b7\u00b7\u00b7'), msg = line('lead', 'Getting a code...'), show = on => { for (const k of ['netShare', 'netCopy']) $(k).hidden = !on; };
     const acts = [{ label: 'Send the code', id: 'netShare', stay: true, hidden: true, fn: () => Duel.share(t => { msg.textContent = t; }) }, { label: 'Copy the code', id: 'netCopy', alt: true, stay: true, hidden: true, fn: () => Duel.copy(t => { msg.textContent = t; }) }, { label: 'Try again', id: 'netRetry', stay: true, hidden: true, fn: () => begin() }, { label: 'Close', alt: true, fn: () => { Duel.leave(); if (mode === 'play') home(); } }];
-    const begin = () => { $('netRetry').hidden = true; big.textContent = '\u00b7\u00b7\u00b7\u00b7\u00b7'; Duel.host(d.id, o, { code(c) { big.textContent = c; show(true); msg.textContent = 'Send this code to your friend. You can switch to WhatsApp and come back, and the game starts when they join.'; }, msg(t) { msg.textContent = t; }, fail(t) { big.textContent = ''; show(false); msg.textContent = t; $('netRetry').hidden = Net.inPage; } }); };
+    const begin = () => { $('netRetry').hidden = true; big.textContent = '\u00b7\u00b7\u00b7\u00b7\u00b7'; Duel.host(d.id, o, { code(c) { big.textContent = c; show(true); msg.textContent = 'Send this code to your friend. You can switch to WhatsApp, then come back here to wait. The game starts when they join.'; }, msg(t) { msg.textContent = t; }, fail(t) { big.textContent = ''; show(false); msg.textContent = t; $('netRetry').hidden = Net.inPage; } }); };
     open(`${d.name}: your code`, '', acts, () => $('sheetOpts').replaceChildren(big, msg), null, () => { if (!Duel.live) Duel.leave(); }); begin();
   }
   function joinSheet(code) {
     const msg = line('lead', 'Type the five letters your friend sent you. The game they picked opens by itself.'), e = document.createElement('input'); e.type = 'text'; e.className = 'code'; e.id = 'netCode'; e.maxLength = 5; e.placeholder = 'CODE'; e.autocomplete = 'off'; e.spellcheck = false; e.setAttribute('autocapitalize', 'characters'); e.setAttribute('aria-label', 'Your friend\'s code'); e.value = Net.tidy(code || ''); e.oninput = () => { e.value = Net.tidy(e.value); };
-    const go = () => { e.blur(); const b = $('netJoin'); b.disabled = true; Duel.join(e.value, { code() { }, msg(t) { msg.textContent = t; }, fail(t) { msg.textContent = t; b.disabled = false; } }); }; e.onkeydown = q => { if (q.key === 'Enter') { q.preventDefault(); go(); } };
+    const go = () => { e.blur(); const b = $('netJoin'); b.disabled = true; Duel.join(e.value, { code() { }, msg(t) { msg.textContent = t; }, fail(t) { msg.textContent = t; b.disabled = false; }, retype() { b.disabled = false; } }); }; e.onkeydown = q => { if (q.key === 'Enter') { q.preventDefault(); go(); } };
     open('Join a friend', '', [{ label: 'Join', id: 'netJoin', stay: true, fn: go }, { label: 'Close', alt: true, fn: () => Duel.leave() }], () => $('sheetOpts').replaceChildren(nameBox(), e, msg), null, () => { if (!Duel.live) Duel.leave(); }); if (code) go();
   }
   /* Both phones come here when a game on two phones begins */
@@ -7479,6 +7503,9 @@ const shell = (() => {
     const d = stage.def, solo = d && stage.inst && stage.inst.solo && stage.kept ? stage.inst.solo(stage.kept) : null;
     open(cut ? `Lost touch with ${Duel.name}` : `${Duel.name} has left`, solo ? 'You can finish this game against the computer.' : 'The game stops here.', [...(solo ? [{ label: 'Finish against the computer', fn: () => play(d, solo.o, solo.s) }] : []), { label: 'All games', alt: !!solo, fn: home }]);
   }
+  /* the line has been down for a while: a way out, that goes away by itself if the friend comes back */
+  let stillUp = false; function still() { if (sheet.open) return; stillUp = true; open(`Lost touch with ${Duel.name}`, 'Still trying to get them back. The game goes on by itself when they return.', [{ label: 'Keep waiting', fn() { stillUp = false; } }, { label: 'Leave the game', alt: true, fn: home }]); }
+  function found() { if (stillUp && sheet.open) sheet.close(); stillUp = false; }
   function waiting(t, x) { open(t, x, [{ label: 'All games', alt: true, fn: home }]); }
   const netOn = () => Duel.live && !Duel.over && !Duel.gone;
   function askLeave(then) { open('Leave the game?', `This ends the game for ${Duel.name} too.`, [{ label: 'Keep playing', fn() { } }, { label: 'Leave', alt: true, fn: then || home }]); }
@@ -7535,7 +7562,7 @@ const shell = (() => {
   if (hot && hot.ready) hot.ready(start); else start((hot && hot.data) || {});
   /* The rules of the game on screen; then() runs when the sheet closes. */
   function help(then) { const d = stage.def; if (!d) return; open(d.name, 'How to play', [{ label: 'Back to the game', fn() { } }], null, d.help); if (then) sheet.addEventListener('close', then, { once: true }); }
-  return { result, home, play, setup, help, duel, gone, waiting, askLeave, joinSheet, get mode() { return mode; } };
+  return { result, home, play, setup, help, duel, gone, still, found, waiting, askLeave, joinSheet, get mode() { return mode; } };
 })();
 </script>
 </body>
