@@ -49,7 +49,9 @@ input[type=text]{font:inherit;font-weight:700;width:100%;min-height:42px;border:
 .names{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 .tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}.tabs button{min-height:42px;border:0;border-radius:10px;background:#e9dfc6;color:var(--ink);font-weight:700;font-size:15px;padding:2px}.tabs .on{background:var(--wall);color:#fff}
 .goal{display:grid;grid-template-columns:1fr auto;gap:0 10px;align-items:center;background:#f3ead2;border-radius:12px;padding:9px 12px;min-height:58px}.goal b{line-height:1.2}.goal span{font-size:14px;grid-column:1}.goal .act{grid-column:2;grid-row:1/3;min-width:96px;font-size:16px}.note{font-size:14px}
-.shop{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.shop button{display:flex;flex-direction:column;align-items:center;gap:1px;border:3px solid transparent;border-radius:14px;background:#f3ead2;color:var(--ink);padding:7px 2px}.shop b{font-size:14px;line-height:1.15}.shop span{display:inline-flex;gap:4px;align-items:center;font-size:14px;font-weight:700;color:#4a5180}.shop .on{border-color:var(--wall);background:#fff}.shop .on span{color:var(--wall)}.shop .dear canvas:first-child{opacity:.6}
+.shop{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.shop button{display:flex;flex-direction:column;align-items:center;gap:3px;border:3px solid transparent;border-radius:14px;background:#f3ead2;color:var(--ink);padding:7px 5px 6px}.shop b{font-size:14px;line-height:1.15;margin-bottom:auto}.shop .price{display:inline-flex;gap:4px;align-items:center;font-size:16px;line-height:1.2;font-weight:800}.shop .do{align-self:stretch;border-radius:9px;min-height:30px;line-height:30px;font-size:15px;font-weight:800;background:var(--gold);color:var(--ink)}.shop .own .do{background:var(--wall);color:#fff}.shop .on{border-color:var(--wall);background:#fff}.shop .on .do{background:none;color:var(--wall)}
+.buy{display:flex;flex-direction:column;align-items:center;gap:10px;background:#f3ead2;border-radius:16px;padding:16px;text-align:center}.buy h3{font-size:22px;line-height:1.15;font-weight:800}.buy>canvas{transform:scale(1.35);margin:14px 0 16px}.buy .act{flex:none;align-self:stretch;max-width:none;font-size:18px}.buy .act.alt{background:#e2d5b4;color:var(--ink)}.sum{align-self:stretch;display:flex;justify-content:space-between;font-size:16px}.sum span:last-child{display:inline-flex;gap:5px;align-items:center;font-weight:800}.sum.top{border-top:2px solid #dccfae;padding-top:8px;font-weight:800}
+.goal.pic{align-self:stretch;grid-template-columns:64px 1fr auto;background:#fff;text-align:left}.goal.pic canvas{grid-row:1/3;grid-column:1;width:58px!important;height:auto!important}.goal.pic span,.goal.pic b{grid-column:2}.goal.pic .act{grid-column:3;min-width:84px;align-self:center;font-size:15px}
 
 /* The table a game is played on */
 #play{height:100%;display:flex;flex-direction:column;background:var(--deep)}
@@ -207,7 +209,7 @@ const pick = a => a[rint(a.length)];
 const ease = t => t < .5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2;
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const $ = id => document.getElementById(id);
-const VERSION = '5.3';
+const VERSION = '5.4';
 
 /* The courtyard's colours. */
 const K = {
@@ -484,7 +486,7 @@ const stage = (() => {
     requestAnimationFrame(frame);
   };
   S.start = (def, opts, saved) => {
-    S.stop(); S.def = def; S.opts = opts; $('play').className = def.bare ? 'bare' : ''; petals = []; party = null; shown = '';
+    S.stop(); S.def = def; S.opts = opts; S.kept = null; $('play').className = def.bare ? 'bare' : ''; petals = []; party = null; shown = '';
     h.say(''); h.acts([]); h.chips([]); size();
     S.inst = def.create(h, opts, saved || null);
     if (S.inst.begin) S.inst.begin();
@@ -615,6 +617,8 @@ const Club = window.Club = (() => {
   const KINDS = { theme: [THEMES, 'Ludo boards'], dice: [DICE, 'Dice'], face: [FACES, 'Faces'], frame: [FRAMES, 'Frames'] };
   const GOALS = [['play', 'Finish 2 games', 2], ['net', 'Play a friend on two phones', 1], ['win', 'Beat the computer once', 1], ['catch', 'Catch 3 tokens in Ludo', 3], ['six', 'Roll five 6s', 5], ['home', 'Bring 4 tokens home in Ludo', 4], ['ladder', 'Climb 4 ladders', 4], ['take', 'Capture 5 men in chess', 5], ['end.chess', 'Finish a game of chess', 1], ['end.carrom', 'Finish a game of Carrom', 1], ['end.chain', 'Finish a game of chain reaction', 1], ['end.snakes', 'Finish a game of snakes and ladders', 1]];
   const D = Object.assign({ name: 'You', coins: 200, xp: 0, on: {}, own: [], day: '', got: {}, paid: [], gift: '', run: 0 }, store.get('club') || {}); D.on = Object.assign({ theme: 'classic', dice: 'ivory', face: 'a1', frame: 'plain' }, D.on);
+  /* Up to version 5.3 one tap bought a look without asking. What was bought that way may go back, for all its coins. */
+  if (!D.back) { D.back = D.own.filter(q => { const [k, id] = q.split('.'), S = { theme: THEMES, dice: DICE, face: FACES, frame: FRAMES }[k]; return S && S[id] && S[id].cost; }); if (D.back.length) store.set('club', D); }
   const keep = () => store.set('club', D), today = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; }, before = () => { const d = new Date(); d.setDate(d.getDate() - 1); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
   const roll = () => { if (D.day !== today()) { D.day = today(); D.got = {}; D.paid = []; keep(); } }, dayNo = s => s.split('-').reduce((a, v) => a * 37 + +v, 7);
   function goals() { roll(); const r = seeded(dayNo(D.day)), L = [...GOALS], out = []; while (out.length < 3) out.push(L.splice(Math.floor(r() * L.length), 1)[0]); return out.map(([k, t, n]) => ({ k, t, n, at: Math.min(n, D.got[k] || 0), paid: D.paid.includes(k) })); }
@@ -666,7 +670,7 @@ const Club = window.Club = (() => {
   const me = () => ({ face: D.on.face, frame: D.on.frame }), pal = i => ({ face: ['tiger', 'panda', 'owl', 'elephant', 'tiger', 'panda'][(i + 6) % 6], frame: ['beads', 'leaves', 'marigold', 'plain', 'stars', 'beads'][(i + 6) % 6] }), other = i => { const F = ['a2', 'a3', 'a5', 'a8', 'a10', 'a7', 'a4', 'a9'], R = ['plain', 'beads', 'leaves', 'plain', 'marigold']; return { face: F[i % F.length], frame: R[i % R.length] }; };
 
   /* ---------- the screen ---------- */
-  let tab = 'goals';
+  let tab = 'goals', ask = null; const FREE = { theme: 'classic', dice: 'ivory', face: 'a1', frame: 'plain' }, KIND = { theme: 'Ludo board', dice: 'dice', face: 'face', frame: 'frame' };
   const canvas = (w, h, fn) => { const e = document.createElement('canvas'), k = 2; e.width = w * k; e.height = h * k; e.style.width = w + 'px'; e.style.height = h + 'px'; const c = e.getContext('2d'); c.scale(k, k); try { fn(c); } catch (x) { console.error(x); } return e; };
   const el = (t, cl, s) => { const e = document.createElement(t); if (cl) e.className = cl; if (s !== undefined) e.textContent = s; return e; };
   function strip() {
@@ -677,11 +681,11 @@ const Club = window.Club = (() => {
     if (k === 'dice') return canvas(64, 58, c => Table.cube(c, 32, 26, 40, 5, 1, DICE[id].c)); if (k === 'face') return canvas(64, 58, c => face(c, 32, 31, 22, { face: id, frame: 'plain' }, '#1f74d8')); if (k === 'frame') return canvas(64, 58, c => face(c, 32, 33, 19, { face: D.on.face, frame: id }, '#1f74d8'));
     return canvas(92, 92, c => { c.save(); c.scale(92 / 400, 92 / 400); c.translate(0, -80); LudoArt.board(c, 4, LudoArt.colours(THEMES[id], 4, 3), THEMES[id]); c.restore(); });
   }
-  function open(t) { if (t) tab = t; draw(); const d = $('club'); if (!d.open) d.showModal(); }
+  function open(t) { if (t) tab = t; ask = null; draw(); const d = $('club'); if (!d.open) d.showModal(); }
   function draw() {
     const box = $('clubBody'), L = level(); box.replaceChildren();
     const top = el('div', 'who'); top.append(canvas(86, 86, c => face(c, 43, 48, 31, me(), '#1f74d8'))); const q = el('div'); const lab = el('label', '', 'Your name'); const inp = el('input'); inp.type = 'text'; inp.maxLength = 10; inp.value = D.name; inp.id = 'clubName'; inp.autocomplete = 'off'; inp.onchange = () => { D.name = inp.value.trim().slice(0, 10) || 'You'; keep(); strip(); }; lab.append(inp); q.append(lab, el('p', '', `Level ${L.l}, ${L.of - L.x} points to the next`)); top.append(q); const w = el('p', 'coins', `${D.coins} coins`); w.prepend(coin(22)); q.append(w); box.append(top);
-    const tabs = el('div', 'tabs'); for (const [k, n] of [['goals', 'Goals'], ['theme', 'Boards'], ['dice', 'Dice'], ['face', 'Faces'], ['frame', 'Frames'], ['games', 'Records']]) { const b = el('button', k === tab ? 'on' : '', n); b.type = 'button'; b.dataset.tab = k; b.setAttribute('aria-pressed', k === tab); b.onclick = () => { snd.wake(); snd.play('tap'); tab = k; draw(); }; tabs.append(b); } box.append(tabs);
+    const tabs = el('div', 'tabs'); for (const [k, n] of [['goals', 'Goals'], ['theme', 'Boards'], ['dice', 'Dice'], ['face', 'Faces'], ['frame', 'Frames'], ['games', 'Records']]) { const b = el('button', k === tab ? 'on' : '', n); b.type = 'button'; b.dataset.tab = k; b.setAttribute('aria-pressed', k === tab); b.onclick = () => { snd.wake(); snd.play('tap'); tab = k; ask = null; draw(); }; tabs.append(b); } box.append(tabs);
     if (tab === 'goals') {
       const gift = D.gift !== today(), r = el('div', 'goal'); const days = D.gift === before() ? D.run + 1 : D.gift === today() ? D.run : 1, amt = 50 + Math.min(days, 7) * 20; r.append(el('b', '', 'Daily gift'), el('span', '', gift ? `${amt} coins, day ${days}` : 'Come back tomorrow')); if (gift) { const b = el('button', 'act', 'Collect'); b.type = 'button'; b.dataset.k = 'gift'; b.onclick = () => { snd.wake(); snd.play('good'); D.gift = today(); D.run = days; D.coins += amt; keep(); draw(); strip(); }; r.append(b); } box.append(r);
       for (const g of goals()) { const r = el('div', 'goal'); r.append(el('b', '', g.t), el('span', '', g.paid ? 'Done for today' : `${g.at} of ${g.n}`)); if (g.at >= g.n && !g.paid) { const b = el('button', 'act', '80 coins'); b.type = 'button'; b.onclick = () => { snd.wake(); snd.play('good'); D.paid.push(g.k); D.coins += 80; keep(); draw(); strip(); }; r.append(b); } box.append(r); }
@@ -691,9 +695,33 @@ const Club = window.Club = (() => {
       for (const d of G.list) { const st = store.get('stat.' + d.id) || {}, r = el('div', 'goal rec'); r.append(el('b', '', d.name)); if (!st.played) r.append(el('span', '', 'Not played yet')); else { const g = el('div', 'nums'); for (const [n, t] of [[st.played, 'played'], [st.won || 0, 'won'], [st.top || 0, 'best run'], ...(st.net ? [[`${st.netWon || 0} of ${st.net}`, 'won online']] : [])]) { const q = el('span'); q.append(el('b', '', String(n)), document.createTextNode(t)); g.append(q); } r.append(g); } box.append(r); }
       const cups = store.get('ludo.cups'); box.append(el('p', 'note', `${cups ? `Ludo tournaments won: ${cups}. ` : ''}A run is how many games you win one after the other.`)); return;
     }
-    const [S] = KINDS[tab], grid = el('div', 'shop' + (tab === 'theme' ? ' big' : '')); for (const id of Object.keys(S)) { const it = S[id], own = owned(tab, id), on = D.on[tab] === id, b = el('button', on ? 'on' : ''); b.type = 'button'; b.dataset.id = id; b.append(preview(tab, id), el('b', '', it.name)); const p = el('span', '', on ? 'In use' : own ? 'Use' : `${it.cost}`); if (!own) { p.prepend(coin(16)); if (D.coins < it.cost) b.classList.add('dear'); } b.append(p); b.onclick = () => { snd.wake(); if (!own) { if (D.coins < it.cost) { snd.play('bad'); p.textContent = `${it.cost - D.coins} more to go`; return; } D.coins -= it.cost; D.own.push(tab + '.' + id); } D.on[tab] = id; keep(); snd.play(own ? 'tap' : 'good'); draw(); strip(); }; grid.append(b); } box.append(grid);
+    if (ask) return void box.append(panel());
+    const [S] = KINDS[tab], grid = el('div', 'shop' + (tab === 'theme' ? ' big' : '')); if (tab === 'theme') box.append(el('p', 'note', 'These are boards for Ludo.'));
+    for (const id of Object.keys(S)) {
+      const it = S[id], own = owned(tab, id), on = D.on[tab] === id, b = el('button', on ? 'on' : own ? 'own' : ''); b.type = 'button'; b.dataset.id = id; b.append(preview(tab, id), el('b', '', it.name));
+      if (!own) { const p = el('span', 'price', `${it.cost}`); p.prepend(coin(16)); b.append(p); } b.append(el('span', 'do', on ? 'In use' : own ? 'Use' : 'Buy')); b.setAttribute('aria-label', on ? `${it.name}, in use` : own ? `Use ${it.name}` : `Buy ${it.name}, ${it.cost} coins`);
+      b.onclick = () => { snd.wake(); snd.play('tap'); if (own) { D.on[tab] = id; keep(); draw(); strip(); } else { ask = { k: tab, id, step: 'buy' }; draw(); } }; grid.append(b);
+    }
+    box.append(grid);
+    if (D.back.length) { const r = el('div', 'goal'), b = el('button', 'act', 'Return'); r.append(el('b', '', 'Bought something by mistake?'), el('span', '', 'Give it back and get all its coins.')); b.type = 'button'; b.dataset.k = 'back'; b.onclick = () => { snd.wake(); snd.play('tap'); ask = { step: 'list' }; draw(); }; r.append(b); box.append(r); }
   }
-  return { got, THEMES, DICE, FACES, FRAMES, face, known, me, other, pal, count, finish, open, strip, goals, get name() { return D.name; }, get dice() { return using('dice'); }, get theme() { return using('theme'); }, get data() { return D; }, level, keep };
+  /* One look by itself: the price, what you have, and nothing is spent until Buy is pressed */
+  const btn = (label, fn, alt, k) => { const b = el('button', 'act' + (alt ? ' alt' : ''), label); b.type = 'button'; if (k) b.dataset.k = k; b.onclick = () => { snd.wake(); fn(); }; return b; };
+  function panel() {
+    const w = el('div', 'buy'), shut = () => { snd.play('tap'); ask = null; draw(); }, sum = (t, v, cl) => { const r = el('p', 'sum' + (cl ? ' ' + cl : '')), q = el('span', '', `${v}`); q.prepend(coin(18)); r.append(el('span', '', t), q); return r; };
+    if (ask.step === 'list') {
+      w.append(el('h3', '', 'Return a look')); for (const q of D.back) { const [k, id] = q.split('.'), it = KINDS[k][0][id], r = el('div', 'goal pic'); r.append(preview(k, id), el('b', '', it.name), el('span', '', `${it.cost} coins back`), btn('Return', () => { snd.play('tap'); ask = { k, id, step: 'back' }; draw(); })); w.append(r); }
+      w.append(btn('Go back', shut, true, 'no')); return w;
+    }
+    const { k, id, step } = ask, it = KINDS[k][0][id], short = it.cost - D.coins; w.append(preview(k, id));
+    if (step === 'done') { w.append(el('h3', '', `${it.name} is yours`), el('p', '', 'Use it now?'), btn('Use it', () => { D.on[k] = id; keep(); ask = null; snd.play('good'); draw(); strip(); }, false, 'yes'), btn('Later', shut, true, 'no')); return w; }
+    if (step === 'back') { w.append(el('h3', '', `Return ${it.name}?`), sum('You have', D.coins), sum('You get back', it.cost, 'top'), btn(`Return for ${it.cost} coins`, () => { if (!D.back.includes(k + "." + id)) return shut(); D.coins += it.cost; D.own = D.own.filter(q => q !== k + '.' + id); D.back = D.back.filter(q => q !== k + '.' + id); if (D.on[k] === id) D.on[k] = FREE[k]; keep(); ask = D.back.length ? { step: 'list' } : null; snd.play('good'); draw(); strip(); }, false, 'yes'), btn('Keep it', () => { snd.play('tap'); ask = { step: 'list' }; draw(); }, true, 'no')); return w; }
+    w.append(el('h3', '', short > 0 ? it.name : `Buy ${it.name}?`), el('p', '', `A ${KIND[k]}, paid with coins you earned.`.replace('A dice', 'A set of dice')), sum('Price', it.cost), sum('You have', D.coins));
+    if (short > 0) w.append(sum('You still need', short, 'top'), btn('See how to earn coins', () => { snd.play('tap'); ask = null; tab = 'goals'; draw(); }, false, 'goals'), btn('Go back', shut, true, 'no'));
+    else w.append(sum('Left after buying', D.coins - it.cost, 'top'), btn(`Buy for ${it.cost} coins`, () => { if (owned(k, id) || D.coins < it.cost) return shut(); D.coins -= it.cost; D.own.push(k + '.' + id); keep(); ask = { k, id, step: 'done' }; snd.play('good'); draw(); strip(); }, false, 'yes'), btn('Not now', shut, true, 'no'));
+    return w;
+  }
+  return { got, back() { if (!ask) return false; ask = null; draw(); return true; }, THEMES, DICE, FACES, FRAMES, face, known, me, other, pal, count, finish, open, strip, goals, get name() { return D.name; }, get dice() { return using('dice'); }, get theme() { return using('theme'); }, get data() { return D; }, level, keep };
 })();
 </script>
 <script>
@@ -930,7 +958,7 @@ const LudoArt = (() => {
       const W = Party.NTH, topp = i => grand ? grand[i] : crowned[i] ? g.rank[i] : 0, mine = i => human === 0 ? i === 0 : true, tell = (k, c = 1) => { if (human === 0) Club.count(k, c); };
 
       async function begin(again) {
-        const p = pl[g.turn]; if (cup && !shown && !(s && s.g)) { phase = 'cup'; await new Promise(r => shown = r); } phase = 'roll'; can = []; if (!again) h.keep();
+        const p = pl[g.turn]; if (cup && !shown && !(s && s.g)) { phase = 'cup'; await new Promise(r => shown = r); } phase = 'roll'; can = []; h.keep();
         if (p.cpu) { h.say(again ? `${p.name} rolls again` : `${p.name}'s turn`); if (net) { let e; do e = await Duel.next(); while (!(e.n >= 1 && e.n <= 6)); return roll(e.n | 0); } await beat(again ? 750 : 950); roll(); }
         else { if (net && !again) snd.play('turn'); h.say(again ? `${verb(p.name, 'get', 'gets')} another roll. Tap the die` : p.name === 'You' ? 'Your turn. Tap your die to roll' : `${p.name}, tap your die to roll`); }
       }
@@ -982,7 +1010,7 @@ const LudoArt = (() => {
       let drawn = [];
 
       return {
-        begin, stop() { $('play').style.background = ''; }, solo: q => ({ o: { ...o, who: 'cpu', n: 2, lv: 1 }, s: q }), save: () => over ? null : cup && phase === 'cup' ? { cup } : { g: JSON.parse(JSON.stringify(g)), n, cup }, dbg: () => ({ phase, g, can, n, pl, go, roll, menu: talk.place, talk, fin(k) { g.tok = k; }, finish }),
+        begin, stop() { $('play').style.background = ''; }, solo: q => ({ o: { ...o, who: 'cpu', n: 2, lv: 1 }, s: q }), save: () => over ? null : cup && phase === 'cup' ? { cup } : phase !== 'roll' && stage.kept ? stage.kept : { g: JSON.parse(JSON.stringify(g)), n, cup }, dbg: () => ({ phase, g, can, n, pl, go, roll, menu: talk.place, talk, fin(k) { g.tok = k; }, finish }),
         down(x, y) {
           if (phase === 'cup') return shown();
           if (talk.down(x, y)) return;
@@ -1080,7 +1108,7 @@ const LudoArt = (() => {
       const talk = Table.talk(h, { me: () => PLAIN === 0 ? 0 : turn, n: pl.length, net, cpu: i => pl[i].cpu, at(i) { const L = lay(), [x, y] = Table.faceAt(CORNER[i], L); return [x, y, y > 280 ? L.bot : L.top + L.hh]; } });
       const place = (i, p) => { if (p) return at(p); return Table.geo(CORNER[i], lay()).mid; };
       async function begin(again) {
-        const p = pl[turn]; phase = 'roll'; if (!again) h.keep();
+        const p = pl[turn]; phase = 'roll'; h.keep();
         if (p.cpu) { h.say(again ? `${p.name} rolls again` : `${p.name}'s turn`); if (net) { let e; do e = await Duel.next(); while (!(e.n >= 1 && e.n <= 6)); return roll(e.n | 0); } await h.wait(FAST ? 380 : 650); roll(); }
         else { if (net && !again) snd.play('turn'); h.say(again ? `${verb(p.name, 'get', 'gets')} another roll. Tap the die` : p.name === 'You' ? 'Your turn. Tap your die to roll' : `${p.name}, tap your die to roll`); }
       }
@@ -1121,7 +1149,7 @@ const LudoArt = (() => {
         begin(n === 6);
       }
       return {
-        begin, stop() { $('play').style.background = ''; }, solo: q => ({ o: { ...o, who: 'cpu', n: 2 }, s: q }), save: () => over ? null : { turn, n, p: pl.map(p => p.p), r: pl.map(p => p.rank) }, dbg: () => ({ phase, pl, talk, get turn() { return turn; } }),
+        begin, stop() { $('play').style.background = ''; }, solo: q => ({ o: { ...o, who: 'cpu', n: 2 }, s: q }), save: () => over ? null : phase !== 'roll' && stage.kept ? stage.kept : { turn, n, p: pl.map(p => p.p), r: pl.map(p => p.rank) }, dbg: () => ({ phase, pl, talk, get turn() { return turn; } }),
         down(x, y) { if (talk.down(x, y)) return; const q = CORNER[turn]; if (!pl[turn].cpu && phase === 'roll' && Table.hit(q, lay(), x, y)) roll(); },
         key(k) { if (k === ' ' && !pl[turn].cpu && phase === 'roll') return roll(), true; },
         draw(c, t) {
@@ -1273,7 +1301,7 @@ const LudoArt = (() => {
           else if (sunk.length) { const p = sunk.reduce((a, b) => a + VAL[b.k], 0); score[me] += p; again = true; msg = `${p} points`; snd.play('good'); const all = B.every(b => b.out); if (score[me] > 160 || all) { over = true; chips(); const k = score[0] === score[1] ? -1 : score[0] > score[1] ? 0 : 1; return h.over({ rank: stand(k, i => `${score[i]} points`), draw: k < 0, title: k < 0 ? 'A draw' : verb(names[k], 'win!', 'wins!'), won: o.who === 'pass' || k < 0 ? null : k === me_ }); } }
         } else if (foul) {
           own.forEach(back); const more = B.find(b => b.k === me && b.out); if (more) back(more);
-          if (q || due) { back(Q()); queen = null; } due = false;
+          if (q || due) { back(Q()); queen = null; } due = false; const opp = 1 - me; if (!left(opp) && queen === null) back(sunk.find(b => b.k === opp) || B.find(b => b.k === opp));
           msg = `The striker went in, so ${more ? 'a coin comes back and ' : ''}the turn passes`; snd.play('bad');
         } else {
           if (q) { queen = me; due = !own.length; again = true; msg = due ? 'Queen! Now pocket your own coin to keep it' : 'Queen taken and kept'; snd.play('good'); }
@@ -1282,14 +1310,14 @@ const LudoArt = (() => {
           for (const k of [me, 1 - me]) if (!left(k) && queen === null) {
             const b = [...sunk].reverse().find(b => b.k === k) || B.find(b => b.k === k); back(b); again = false; msg = 'The queen must go before the last coin, so it comes back'; snd.play('bad'); break;
           }
-          if (queen !== null && !due) for (const k of [me, 1 - me]) if (!left(k)) {
+        }
+        if (!PTS && queen !== null && !due) for (const k of [me, 1 - me]) if (!left(k)) {
             if (BEST && ++wins[k] < 2) {
               chips(); await h.fete({ small: true, title: verb(names[k], 'win', 'wins') + ` board ${board_}`, sub: `Boards: ${tags(0)} ${wins[0]}, ${tags(1)} ${wins[1]}`, stars: [{ who: who[k], col: CC[k] }], won: o.who === 'pass' ? null : k === me_ });
               board_++; start = 1 - start; turn = start; B = rack(); queen = null; due = false; sunk = []; return begin(`Board ${board_}. ${names[turn] === 'You' ? 'You start' : names[turn] + ' starts'}`);
             }
             over = true; chips(); const got = i => `${9 - left(i)} coins${queen === i ? ' and queen' : ''}`;
             return h.over({ rank: stand(k, i => BEST ? `${wins[i]} of 3 boards` : got(i)), title: verb(names[k], 'win!', 'wins!'), won: o.who === 'pass' ? null : k === me_ });
-          }
         }
         chips(); if (msg) { h.say(msg); await h.wait(1100); }
         if (!again) turn = 1 - turn;
@@ -1298,7 +1326,7 @@ const LudoArt = (() => {
 
       /* The computer tries many shots in its head and plays the best one, less exactly on easier levels. */
       async function think() {
-        const me = 1, y = LINE[1], list = [], goals = B.filter(b => !b.out && (PTS || b.k === me || b.k === 2 && left(me) > 0));
+        const me = 1, y = LINE[1], list = [], goals = B.filter(b => !b.out && (PTS || b.k === me || b.k === 2 && left(me) > 0)); if (!goals.length) goals.push(...B.filter(b => !b.out));
         await h.wait(500);
         for (let x = X0; x <= X1; x += 18) {
           if (!free(x, y)) continue;
@@ -7257,7 +7285,7 @@ function ui(thinking){const chk=inCheck(st)&&!over,w=st.turn==='w';
 let toastT=0;function toast(m){const e=$('toast');e.textContent=m;e.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>e.classList.remove('show'),1800);}
 function clearFx(){for(const o of[...fxObjs])killFx(o);trails.length=0;}
 function rebuild(){for(const m of[...actors])disposePiece(m);clearFx();meshes=st.b.map((p,s)=>p?spawn(p,s):null);sel=-1;moves=[];clearG(marks);showState();ui();}
-function newGame(m){if(!ready)return;stopFete();mode=m;st=initState();hist=[];cap={w:[],b:[]};last=null;over=false;seen=[key(st)];rebuild();
+function newGame(m){if(!ready)return;stopFete();mode=m;st=initState();hist=[];cap={w:[],b:[]};last=null;over=paid=false;seen=[key(st)];rebuild();
   $('start').classList.remove('show');$('end').classList.remove('show');userZoom=false;cam.r=defR();cam.ph=.82;cam.th=0;busy=false;ui();}
 function deselect(){if(sel>=0&&meshes[sel]){const o=meshes[sel];done(o,o.userData.selTok);}sel=-1;moves=[];clearG(marks);}
 function select(s){deselect();sel=s;const o=meshes[s],S=o.userData.S;o.userData.selTok=act(o);
@@ -7315,10 +7343,10 @@ function celebrate(c){for(const o of meshes){if(!o||o.userData.dead)continue;con
   else if(u.kind==='k'){dropWeapon(o);pose(o,{crouch:.8,nod:.6,bend:.3,wL:1,aL:2.9,aR:2.9},900);}}}
 function undo(){if(busy||!hist.length||mode==='net')return;let e=hist.pop();while(mode==='ai'&&e.st.turn!=='w'&&hist.length)e=hist.pop();
   stopFete();st=e.st;cap=e.cap;last=e.last;seen=e.seen||[key(st)];over=false;$('end').classList.remove('show');rebuild();if(mode==='hu')swing(st.turn==='w'?0:Math.PI);keep();}
-let won='',crowned='',stopFete=()=>{},seen=[],mine='w';
+let won='',paid=false,crowned='',stopFete=()=>{},seen=[],mine='w';
 /* a position for the draw by repetition: the men, whose move, who may castle, and en passant */
 const key=t=>t.b.map(p=>p?(p.c==='w'?p.t.toUpperCase():p.t):'.').join('')+t.turn+Object.values(t.cr).join('')+t.ep;
-function finish(c){if(mode==='net')Duel.ended();else store.set('save.chess',null);const w=mode==='net'?(c===null?null:c===mine):mode!=='ai'?null:c===null?null:c==='w',q=store.get('stat.chess')||{played:0,won:0};q.played++;if(w)q.won++;if(w!==null){q.run=w?(q.run||0)+1:0;q.top=Math.max(q.top||0,q.run);}if(mode==='net'){q.net=(q.net||0)+1;if(w)q.netWon=(q.netWon||0)+1;}store.set('stat.chess',q);won=' '+Club.finish('chess',w);}
+function finish(c){if(mode==='net')Duel.ended();else store.set('save.chess',null);if(paid){won='';return;}paid=true;const w=mode==='net'?(c===null?null:c===mine):mode!=='ai'?null:c===null?null:c==='w',q=store.get('stat.chess')||{played:0,won:0};q.played++;if(w)q.won++;if(w!==null){q.run=w?(q.run||0)+1:0;q.top=Math.max(q.top||0,q.run);}if(mode==='net'){q.net=(q.net||0)+1;if(w)q.netWon=(q.netWon||0)+1;}store.set('stat.chess',q);won=' '+Club.finish('chess',w);}
 function keep(){if(mode!=='net')store.set('save.chess',over||!hist.length?null:{o:{mode,depth},s:{st,cap,last,seen,hist:hist.slice(-40),n:hist.length}});}
 function door(){const v=store.get('save.chess'),ok=!!(v&&v.s&&v.s.st&&v.o)&&(mode==='net'||!hist.length||over);$('carry').hidden=!ok;$('vsAI').className=ok?'':'pri';}
 function carry(){const v=store.get('save.chess');if(!v||!ready)return;newGame(v.o.mode);setDepth(v.o.depth);st=v.s.st;cap=v.s.cap;last=v.s.last;hist=v.s.hist||[];seen=v.s.seen||[key(st)];rebuild();
@@ -7619,8 +7647,8 @@ const shell = (() => {
     const show = () => { e.value = String(f.pick.findIndex(p => p[0] === o[f.id])); im.hidden = o[f.id] < 0; if (o[f.id] >= 0) im.src = f.list(o[f.id]); }; e.onchange = () => { o[f.id] = f.pick[+e.value][0]; show(); }; show(); row.append(im, e); fs.append(lg, row); fs.className = 'half'; return fs;
   }
   /* Up to five games put aside, newest first */
-  function keepSlot(d, s) { const L = store.get('slots.' + d.id) || [], t = new Date(); L.unshift({ at: `${t.getDate()} ${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][t.getMonth()]}, ${t.getHours() % 12 || 12}:${String(t.getMinutes()).padStart(2, '0')} ${t.getHours() < 12 ? 'AM' : 'PM'}`, o: stage.opts, s }); store.set('slots.' + d.id, L.slice(0, 5)); stage.h.say('Game saved'); }
-  function slots(d) { const L = store.get('slots.' + d.id) || []; open('Saved games', 'Tap one to carry on from where you left it.', [...L.map((q, i) => ({ label: `${q.at}, ${q.o.who === 'cpu' ? 'computer' : q.o.who === 'cup' ? 'tournament' : 'friends'}`, fn() { L.splice(i, 1); store.set('slots.' + d.id, L); play(d, q.o, q.s); } })), { label: 'Close', alt: true, fn: () => setup(d) }]); }
+  function keepSlot(d, s, o) { const L = store.get('slots.' + d.id) || [], t = new Date(); L.unshift({ at: `${t.getDate()} ${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][t.getMonth()]}, ${t.getHours() % 12 || 12}:${String(t.getMinutes()).padStart(2, '0')} ${t.getHours() < 12 ? 'AM' : 'PM'}`, o: o || stage.opts, s }); store.set('slots.' + d.id, L.slice(0, 5)); if (!o) stage.h.say(L.length > 5 ? 'Game saved. Only the newest five are kept' : 'Game saved'); }
+  function slots(d) { const L = store.get('slots.' + d.id) || []; open('Saved games', 'Tap one to carry on from where you left it.', [...L.map((q, i) => ({ label: `${q.at}, ${q.o.who === 'cpu' ? 'computer' : q.o.who === 'cup' ? 'tournament' : 'friends'}`, fn() { L.splice(i, 1); store.set('slots.' + d.id, L); const now = store.get('save.' + d.id); if (now && now.o && now.o.who !== 'net') keepSlot(d, now.s, now.o); play(d, q.o, q.s); } })), { label: 'Close', alt: true, fn: () => setup(d) }]); }
   function setup(d) {
     if (d.open) return play(d);
     const sv = store.get('save.' + d.id), old = store.get('opts.' + d.id) || {}, o = {};
@@ -7697,7 +7725,7 @@ const shell = (() => {
   }
   /* The Android app calls this for the phone's Back button; false means leave the app. */
   window.goBack = () => {
-    if ($('club').open) { $('club').close(); return true; }
+    if ($('club').open) { if (!Club.back()) $('club').close(); return true; }
     if (sheet.open) { const g = onGone; onGone = null; sheet.close(); if (g) g(); if (ended || mode === 'play' && Duel.gone) home(); return true; }
     if (mode === 'play' && netOn()) { askLeave(); return true; }
     if (mode === 'play') { if (page && page.back && page.back()) return true; if (stage.inst && stage.inst.back && stage.inst.back()) return true; home(); return true; }
